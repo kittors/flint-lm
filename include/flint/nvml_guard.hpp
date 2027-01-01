@@ -29,6 +29,9 @@ struct GpuSnapshot {
     u32         temperature_c    = 0;
     u32         power_mw         = 0;
     u32         other_process_count = 0;
+    bool        per_process_util_available = false;
+    u32         self_sm_util_pct  = 0;
+    u32         other_sm_util_pct = 0;
     std::vector<GpuProcessInfo> processes;
 };
 

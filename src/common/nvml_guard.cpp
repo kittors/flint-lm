@@ -8,6 +8,8 @@
 #include <limits>
 #include <sstream>
 #include <thread>
+#include <unordered_map>
+#include <utility>
 
 #if defined(__linux__)
   #include <dlfcn.h>
@@ -77,6 +79,7 @@ struct NvmlGuard::Impl {
     using FnGetTemp         = nvmlReturn_t (*)(nvmlDevice_t, nvmlTemperatureSensors_t, unsigned int*);
     using FnGetPower        = nvmlReturn_t (*)(nvmlDevice_t, unsigned int*);
     using FnGetComputeProcs = nvmlReturn_t (*)(nvmlDevice_t, unsigned int*, nvmlProcessInfo_t*);
+    using FnGetProcUtil     = nvmlReturn_t (*)(nvmlDevice_t, nvmlProcessUtilizationSample_t*, unsigned int*, unsigned long long);
     using FnErrorString     = const char*  (*)(nvmlReturn_t);
 
     FnInitV2          fn_init          = nullptr;
@@ -88,6 +91,7 @@ struct NvmlGuard::Impl {
     FnGetTemp         fn_get_temp      = nullptr;
     FnGetPower        fn_get_power     = nullptr;
     FnGetComputeProcs fn_get_procs     = nullptr;
+    FnGetProcUtil     fn_get_proc_util = nullptr;
     FnErrorString     fn_error_string  = nullptr;
 
     template <typename Fn>
@@ -161,7 +165,8 @@ Status NvmlGuard::init(const VramGuardConfig& cfg) {
     if (!impl_->fn_get_procs) {
         impl_->fn_get_procs = Impl::load_sym<Impl::FnGetComputeProcs>(impl_->lib_handle, "nvmlDeviceGetComputeRunningProcesses_v2");
     }
-    impl_->fn_error_string = Impl::load_sym<Impl::FnErrorString>(impl_->lib_handle, "nvmlErrorString");
+    impl_->fn_get_proc_util = Impl::load_sym<Impl::FnGetProcUtil>(impl_->lib_handle, "nvmlDeviceGetProcessUtilization");
+    impl_->fn_error_string  = Impl::load_sym<Impl::FnErrorString>(impl_->lib_handle, "nvmlErrorString");
 
     if (!impl_->fn_init || !impl_->fn_shutdown || !impl_->fn_get_handle || !impl_->fn_get_mem) {
         ::dlclose(impl_->lib_handle);
@@ -286,6 +291,57 @@ GpuSnapshot NvmlGuard::query() const {
             }
         }
     }
+
+    if (impl_->fn_get_proc_util) {
+        const auto now_us = static_cast<unsigned long long>(
+            std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::system_clock::now().time_since_epoch()).count());
+        // Query recent 1.5s window so stale historical spikes never trigger false yields.
+        const unsigned long long window_us = 1500000ULL;
+        const unsigned long long since_us = (now_us > window_us) ? (now_us - window_us) : 0ULL;
+
+        unsigned int sample_count = 0;
+        nvmlReturn_t rc = impl_->fn_get_proc_util(impl_->device, nullptr, &sample_count, since_us);
+        if (rc == NVML_ERROR_NOT_FOUND || (rc == NVML_SUCCESS && sample_count == 0)) {
+            snap.per_process_util_available = true;
+            snap.self_sm_util_pct = 0;
+            snap.other_sm_util_pct = 0;
+        } else if ((rc == NVML_ERROR_INSUFFICIENT_SIZE || rc == NVML_SUCCESS) && sample_count > 0) {
+            sample_count += 16;
+            std::vector<nvmlProcessUtilizationSample_t> samples(sample_count);
+            rc = impl_->fn_get_proc_util(impl_->device, samples.data(), &sample_count, since_us);
+            if (rc == NVML_ERROR_NOT_FOUND) {
+                snap.per_process_util_available = true;
+                snap.self_sm_util_pct = 0;
+                snap.other_sm_util_pct = 0;
+            } else if (rc == NVML_SUCCESS) {
+                snap.per_process_util_available = true;
+                const u32 self_pid = current_pid();
+                // Keep the freshest sample per PID within the queried window.
+                std::unordered_map<u32, std::pair<u64, u32>> latest_sm_by_pid;
+                latest_sm_by_pid.reserve(sample_count);
+                for (unsigned int i = 0; i < sample_count; ++i) {
+                    const auto& s = samples[i];
+                    if (s.pid == 0 || s.smUtil > 100U) continue;
+                    const u64 ts = static_cast<u64>(s.timeStamp);
+                    const u32 util = static_cast<u32>(s.smUtil);
+                    auto it = latest_sm_by_pid.find(static_cast<u32>(s.pid));
+                    if (it == latest_sm_by_pid.end() || ts >= it->second.first) {
+                        latest_sm_by_pid[static_cast<u32>(s.pid)] = {ts, util};
+                    }
+                }
+                u32 other_sum = 0;
+                for (const auto& kv : latest_sm_by_pid) {
+                    if (kv.first == self_pid) {
+                        snap.self_sm_util_pct = std::min(100U, kv.second.second);
+                    } else {
+                        other_sum += kv.second.second;
+                    }
+                }
+                snap.other_sm_util_pct = std::min(100U, other_sum);
+            }
+        }
+    }
 #endif
     return snap;
 }
@@ -344,8 +400,12 @@ u32 NvmlGuard::yield_if_needed(std::string* reason) const {
     }
 
     const GpuSnapshot snap = query();
-    const bool other_busy = (snap.other_process_count > 0)
-                         && (snap.gpu_util_pct >= cfg_.yield_other_util_pct);
+    const u32 monitored_util = snap.per_process_util_available
+                                   ? snap.other_sm_util_pct
+                                   : snap.gpu_util_pct;
+    const bool other_busy = snap.per_process_util_available
+                                ? (monitored_util >= cfg_.yield_other_util_pct)
+                                : ((snap.other_process_count > 0) && (monitored_util >= cfg_.yield_other_util_pct));
     const bool low_headroom = (snap.free_vram_bytes < min_system_free_bytes_);
 
     if (!other_busy && !low_headroom) {
@@ -355,9 +415,9 @@ u32 NvmlGuard::yield_if_needed(std::string* reason) const {
     u32 sleep_ms = cfg_.yield_sleep_ms;
     if (low_headroom) {
         sleep_ms = std::min(cfg_.max_yield_sleep_ms, std::max(sleep_ms * 4U, 1000U));
-    } else if (snap.gpu_util_pct >= 85U) {
+    } else if (monitored_util >= 85U) {
         sleep_ms = std::min(cfg_.max_yield_sleep_ms, sleep_ms * 3U);
-    } else if (snap.gpu_util_pct >= 70U) {
+    } else if (monitored_util >= 70U) {
         sleep_ms = std::min(cfg_.max_yield_sleep_ms, sleep_ms * 2U);
     }
 
@@ -366,6 +426,8 @@ u32 NvmlGuard::yield_if_needed(std::string* reason) const {
         oss << "yielding " << sleep_ms << " ms ("
             << (low_headroom ? "low_free_vram" : "other_gpu_util")
             << ": other_procs=" << snap.other_process_count
+            << ", other_sm_util=" << monitored_util << "%"
+            << (snap.per_process_util_available ? " [per-pid]" : " [gpu-fallback]")
             << ", gpu_util=" << snap.gpu_util_pct << "%"
             << ", free=" << static_cast<u64>(bytes_to_mib(snap.free_vram_bytes)) << " MiB)";
         *reason = oss.str();
@@ -382,22 +444,43 @@ std::string NvmlGuard::format_snapshot(const GpuSnapshot& snap) {
         return "GPU[NVML unavailable: CPU-only or driver not loaded]";
     }
     char buf[512];
-    std::snprintf(
-        buf, sizeof(buf),
-        "GPU[%d: %s] VRAM used=%.2f/%.2f GiB (free=%.2f GiB, self=%.1f MiB, other=%.2f GiB across %u procs) | "
-        "util=%u%% mem=%u%% temp=%uC power=%.1fW",
-        snap.device_id,
-        snap.device_name.empty() ? "Unknown" : snap.device_name.c_str(),
-        bytes_to_gib(snap.used_vram_bytes),
-        bytes_to_gib(snap.total_vram_bytes),
-        bytes_to_gib(snap.free_vram_bytes),
-        bytes_to_mib(snap.self_vram_bytes),
-        bytes_to_gib(snap.other_vram_bytes),
-        snap.other_process_count,
-        snap.gpu_util_pct,
-        snap.mem_util_pct,
-        snap.temperature_c,
-        static_cast<double>(snap.power_mw) / 1000.0);
+    if (snap.per_process_util_available) {
+        std::snprintf(
+            buf, sizeof(buf),
+            "GPU[%d: %s] VRAM used=%.2f/%.2f GiB (free=%.2f GiB, self=%.1f MiB, other=%.2f GiB across %u procs) | "
+            "util=%u%% (self_sm=%u%%, other_sm=%u%%) mem=%u%% temp=%uC power=%.1fW",
+            snap.device_id,
+            snap.device_name.empty() ? "Unknown" : snap.device_name.c_str(),
+            bytes_to_gib(snap.used_vram_bytes),
+            bytes_to_gib(snap.total_vram_bytes),
+            bytes_to_gib(snap.free_vram_bytes),
+            bytes_to_mib(snap.self_vram_bytes),
+            bytes_to_gib(snap.other_vram_bytes),
+            snap.other_process_count,
+            snap.gpu_util_pct,
+            snap.self_sm_util_pct,
+            snap.other_sm_util_pct,
+            snap.mem_util_pct,
+            snap.temperature_c,
+            static_cast<double>(snap.power_mw) / 1000.0);
+    } else {
+        std::snprintf(
+            buf, sizeof(buf),
+            "GPU[%d: %s] VRAM used=%.2f/%.2f GiB (free=%.2f GiB, self=%.1f MiB, other=%.2f GiB across %u procs) | "
+            "util=%u%% mem=%u%% temp=%uC power=%.1fW",
+            snap.device_id,
+            snap.device_name.empty() ? "Unknown" : snap.device_name.c_str(),
+            bytes_to_gib(snap.used_vram_bytes),
+            bytes_to_gib(snap.total_vram_bytes),
+            bytes_to_gib(snap.free_vram_bytes),
+            bytes_to_mib(snap.self_vram_bytes),
+            bytes_to_gib(snap.other_vram_bytes),
+            snap.other_process_count,
+            snap.gpu_util_pct,
+            snap.mem_util_pct,
+            snap.temperature_c,
+            static_cast<double>(snap.power_mw) / 1000.0);
+    }
     return std::string(buf);
 }
 
