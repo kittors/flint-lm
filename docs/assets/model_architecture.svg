@@ -1,279 +1,302 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 818" width="1240" height="818" role="img" aria-label="FlintLM Deep-Narrow Transformer Architecture (Flint-125M &amp; Flint-320M)">
-  <title>FlintLM Deep-Narrow Transformer Architecture (Flint-125M &amp; Flint-320M)</title>
-  <desc>Layer-by-layer dataflow with Pre-RMSNorm, QK-Norm, RoPE, GQA, FlashAttention-2, SwiGLU and Tied Embeddings</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 744" width="1140" height="744" role="img" aria-label="Figure 2: FlintLM Deep-Narrow Transformer Architecture and Specifications">
+  <title>Figure 2: FlintLM Deep-Narrow Transformer Architecture and Specifications</title>
+
   <defs>
-    <linearGradient id="canvasBg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FAFCFF"/>
-      <stop offset="100%" stop-color="#F1F5F9"/>
-    </linearGradient>
-    <linearGradient id="emberGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#EA580C"/>
-      <stop offset="100%" stop-color="#C2410C"/>
-    </linearGradient>
-    <linearGradient id="blueGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#2563EB"/>
-      <stop offset="100%" stop-color="#1D4ED8"/>
-    </linearGradient>
-    <linearGradient id="tealGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0D9488"/>
-      <stop offset="100%" stop-color="#0F766E"/>
-    </linearGradient>
-    <linearGradient id="violetGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#7C3AED"/>
-      <stop offset="100%" stop-color="#6D28D9"/>
-    </linearGradient>
-    <linearGradient id="emeraldGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#059669"/>
-      <stop offset="100%" stop-color="#047857"/>
-    </linearGradient>
-    <filter id="cardShadow" x="-6%" y="-6%" width="112%" height="116%">
-      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.06"/>
-    </filter>
-    <pattern id="dotGrid" width="20" height="20" patternUnits="userSpaceOnUse">
-      <circle cx="2" cy="2" r="1" fill="#CBD5E1" opacity="0.45"/>
+    <!-- Crisp LaTeX stealth arrowheads -->
+    <marker id="arr-k" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="6.5" markerHeight="5.2" orient="auto-start-reverse">
+      <path d="M 0.5 0.8 L 9.5 4 L 0.5 7.2 L 2.4 4 Z" fill="#111827"/>
+    </marker>
+    <marker id="arr-b" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="6.5" markerHeight="5.2" orient="auto-start-reverse">
+      <path d="M 0.5 0.8 L 9.5 4 L 0.5 7.2 L 2.4 4 Z" fill="#1F4E79"/>
+    </marker>
+    <marker id="arr-g" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="6.5" markerHeight="5.2" orient="auto-start-reverse">
+      <path d="M 0.5 0.8 L 9.5 4 L 0.5 7.2 L 2.4 4 Z" fill="#2E6B4E"/>
+    </marker>
+    <marker id="arr-m" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="6.5" markerHeight="5.2" orient="auto-start-reverse">
+      <path d="M 0.5 0.8 L 9.5 4 L 0.5 7.2 L 2.4 4 Z" fill="#6B7280"/>
+    </marker>
+    <!-- Grayscale-safe academic hatching patterns -->
+    <pattern id="hatch-gray" width="7" height="7" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+      <rect width="7" height="7" fill="#F9FAFB"/>
+      <line x1="0" y1="0" x2="0" y2="7" stroke="#D1D5DB" stroke-width="1.2"/>
     </pattern>
-    <pattern id="hazardHatch" width="10" height="10" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
-      <rect width="10" height="10" fill="#FFF1F2"/>
-      <line x1="0" y1="0" x2="0" y2="10" stroke="#FECDD3" stroke-width="4"/>
+    <pattern id="hatch-blue" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="#E3EDF6"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#1F4E79" stroke-width="0.85" opacity="0.4"/>
     </pattern>
-    <marker id="arrowSlate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#475569"/>
-    </marker>
-    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#1D4ED8"/>
-    </marker>
-    <marker id="arrowViolet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#6D28D9"/>
-    </marker>
-    <marker id="arrowEmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#D9480F"/>
-    </marker>
-    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#0F766E"/>
-    </marker>
+    <pattern id="hatch-brick" width="6" height="6" patternTransform="rotate(-45 0 0)" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="#F7E4DF"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#A63A24" stroke-width="0.85" opacity="0.4"/>
+    </pattern>
+    <pattern id="hatch-pine" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="#E2F0E7"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#2E6B4E" stroke-width="0.85" opacity="0.4"/>
+    </pattern>
   </defs>
+
+
   <style>
-    .sans { font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
-    .mono { font-family: 'JetBrains Mono', 'SFMono-Regular', Menlo, Monaco, Consolas, monospace; }
-    .title { font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 22px; font-weight: 800; fill: #0F172A; letter-spacing: -0.3px; }
-    .subtitle { font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 13px; font-weight: 500; fill: #475569; }
-    .sec-title { font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 13px; font-weight: 700; fill: #0F172A; letter-spacing: 0.2px; }
-    .card-title { font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 13.5px; font-weight: 700; fill: #0F172A; }
-    .card-body { font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 11px; font-weight: 500; fill: #475569; }
-    .code-sm { font-family: 'JetBrains Mono', 'SFMono-Regular', Menlo, Monaco, Consolas, monospace; font-size: 10px; font-weight: 600; fill: #334155; }
-    .caption { font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 10.8px; font-weight: 500; fill: #64748B; }
+    .serif      { font-family: 'Times New Roman', 'STIX Two Text', Georgia, serif; }
+    .sans       { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; }
+    .mono       { font-family: 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace; }
+    .panel-lbl  { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 11.2px; font-weight: 700; fill: #111827; }
+    .box-title  { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 10.6px; font-weight: 700; fill: #111827; }
+    .box-sub    { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 9.3px; font-weight: 400; fill: #374151; }
+    .math       { font-family: 'Times New Roman', 'STIX Two Text', Georgia, serif; font-size: 10.4px; fill: #111827; }
+    .math-i     { font-family: 'Times New Roman', 'STIX Two Text', Georgia, serif; font-size: 10.4px; font-style: italic; fill: #111827; }
+    .code       { font-family: 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 8.8px; fill: #1F2937; }
+    .code-sm    { font-family: 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 8.2px; fill: #1F2937; }
+    .code-muted { font-family: 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 8.3px; fill: #4B5563; }
+    .axis-lbl   { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 9.6px; fill: #111827; }
+    .tick       { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 8.8px; fill: #374151; }
+    .tbl-hdr    { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 9.3px; font-weight: 700; fill: #111827; }
+    .tbl-cell   { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 9.2px; fill: #1F2937; }
+    .tbl-num    { font-family: 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 9.0px; fill: #111827; }
+    .caption    { font-family: 'Times New Roman', 'STIX Two Text', Georgia, serif; font-size: 10.6px; fill: #1F2937; }
+    .cap-bold   { font-family: 'Times New Roman', 'STIX Two Text', Georgia, serif; font-size: 10.6px; font-weight: 700; fill: #111827; }
+    .phase-lbl  { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 8.8px; font-weight: 700; fill: #4B5563; letter-spacing: 0.35px; }
+    .edge-lbl   { font-family: 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 8.2px; fill: #374151; }
+    /* Semantic color overrides (higher specificity than base classes) */
+    .c-white    { fill: #FFFFFF !important; }
+    .c-ink      { fill: #111827 !important; }
+    .c-blue     { fill: #1F4E79 !important; }
+    .c-blue-dk  { fill: #163756 !important; }
+    .c-brick    { fill: #A63A24 !important; }
+    .c-brick-dk { fill: #7C2D12 !important; }
+    .c-pine     { fill: #2E6B4E !important; }
+    .c-pine-dk  { fill: #1E4632 !important; }
+    .c-violet   { fill: #4A3F78 !important; }
+    .c-violet-dk{ fill: #2E2552 !important; }
+    .c-muted    { fill: #4B5563 !important; }
   </style>
-  <!-- Self-contained frame for crisp rendering on both GitHub Light and Dark themes -->
-  <rect x="2" y="2" width="1236" height="814" rx="18" fill="url(#canvasBg)" stroke="#CBD5E1" stroke-width="1.5"/>
-  <rect x="14" y="14" width="1212" height="790" rx="12" fill="url(#dotGrid)" opacity="0.5"/>
 
-  <rect x="28" y="24" width="6" height="44" rx="3" fill="url(#blueGrad)"/>
-  <text x="46" y="44" class="title">FlintLM Deep-Narrow Transformer Architecture</text>
-  <text x="46" y="64" class="subtitle">Pre-RMSNorm · Per-Head QK-Norm · NeoX RoPE · GQA · SwiGLU · Tied Embeddings · BF16 Compute / FP32 Master &amp; Grads</text>
-  <rect x="946.0" y="28.0" width="126.0" height="24.0" rx="12.0" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1"/>
-  <text x="1009.0" y="43.7" text-anchor="middle" class="mono" font-size="10.2" font-weight="700" fill="#115E59">Flint-125M (16L)</text>
+  <rect x="0.5" y="0.5" width="1139" height="743" rx="2" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
 
-  <rect x="1082.0" y="28.0" width="128.0" height="24.0" rx="12.0" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1"/>
-  <text x="1146.0" y="43.7" text-anchor="middle" class="mono" font-size="10.2" font-weight="700" fill="#1E3A8A">Flint-320M (32L)</text>
+  <!-- Panel Headers -->
+  <text x="24" y="28" class="panel-lbl">(a) Deep-Narrow Transformer Decoder Dataflow</text>
+  <text x="728" y="28" class="panel-lbl">(b) Exact Model Specifications</text>
 
-  <g filter="url(#cardShadow)">
-    <rect x="30" y="92" width="218" height="54" rx="10" fill="#FFFFFF" stroke="#5EEAD4" stroke-width="1.5"/>
-  </g>
-  <text x="139" y="114" text-anchor="middle" class="card-title">Input Token IDs (uint16)</text>
-  <text x="139" y="133" text-anchor="middle" class="code-sm">[B, T] · V = 32,768 · T ≤ 2048</text>
-  <line x1="250" y1="119" x2="282" y2="119" stroke="#0F766E" stroke-width="2" marker-end="url(#arrowTeal)"/>
-  <g filter="url(#cardShadow)">
-    <rect x="286" y="92" width="320" height="54" rx="10" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.5"/>
-  </g>
-  <text x="446" y="114" text-anchor="middle" class="card-title" fill="#115E59">Token Embedding Lookup (W_emb)</text>
-  <text x="446" y="133" text-anchor="middle" class="code-sm">[V, D] BF16 → x₀: [B, T, D] (BSHD · Tied)</text>
-  <path d="M 606 119 L 740 119 L 740 768 L 326 768 L 326 750" fill="none" stroke="#0F766E" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#arrowTeal)"/>
-  <rect x="682" y="396" width="116" height="46" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.3"/>
-  <text x="740" y="415" text-anchor="middle" class="mono" font-size="10" font-weight="800" fill="#115E59">Tied Weights</text>
-  <text x="740" y="431" text-anchor="middle" class="mono" font-size="9" font-weight="600" fill="#0F766E">Saves 29.4M</text>
-  <line x1="412" y1="146" x2="412" y2="176" stroke="#1D4ED8" stroke-width="2" marker-end="url(#arrowBlue)"/>
-  <rect x="30" y="180" width="642" height="476" rx="14" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="2" stroke-dasharray="8,4" filter="url(#cardShadow)"/>
-  <rect x="44" y="167" width="322" height="26" rx="13" fill="url(#blueGrad)"/>
-  <text x="205" y="184" text-anchor="middle" class="mono" font-size="10.8" font-weight="700" fill="#FFFFFF">Transformer Block × N  (16L / 32L Deep-Narrow)</text>
-  <rect x="482.0" y="168.0" width="176.0" height="24.0" rx="12.0" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1"/>
-  <text x="570.0" y="183.5" text-anchor="middle" class="mono" font-size="9.8" font-weight="700" fill="#78350F">Activation Checkpointed</text>
+  <!-- ================== LEFT PANEL (a) ================== -->
+  <rect x="24" y="44" width="184" height="44" rx="1.5" fill="#F7F8FA" stroke="#374151" stroke-width="1.15"/>
+  <text x="116" y="62" text-anchor="middle" class="box-title">Input Token IDs</text>
+  <text x="116" y="78" text-anchor="middle" class="math">[<tspan class="math-i">B</tspan>, <tspan class="math-i">T</tspan>] · <tspan class="math-i">V</tspan> = 32,768 · uint16</text>
 
-  <rect x="86" y="202" width="570" height="218" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.2"/>
-  <text x="100" y="220" class="mono" font-size="10.2" font-weight="700" fill="#1E3A8A">A. GQA SELF-ATTENTION (7:1 / 6:1)</text>
-  <circle cx="412" cy="192" r="3.8" fill="#1D4ED8"/>
-  <path d="M 412 192 L 60 192 L 60 436 L 390 436" fill="none" stroke="#1D4ED8" stroke-width="2" marker-end="url(#arrowBlue)"/>
-  <text x="50" y="318" text-anchor="middle" transform="rotate(-90 50 318)" class="mono" font-size="9.2" font-weight="700" fill="#1D4ED8">Residual Skip (BF16)</text>
-  <line x1="412" y1="196" x2="412" y2="228" stroke="#1D4ED8" stroke-width="1.6" marker-end="url(#arrowBlue)"/>
-  <rect x="296" y="230" width="232" height="30" rx="7" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.4"/>
-  <text x="412" y="249" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" fill="#0F172A">Pre-RMSNorm  (FP32 acc)</text>
-  <line x1="412" y1="260" x2="412" y2="272" stroke="#475569" stroke-width="1.6"/>
-  <line x1="182" y1="272" x2="560" y2="272" stroke="#475569" stroke-width="1.6"/>
-  <line x1="182" y1="272" x2="182" y2="283" stroke="#475569" stroke-width="1.6" marker-end="url(#arrowSlate)"/>
-  <line x1="371" y1="272" x2="371" y2="283" stroke="#475569" stroke-width="1.6" marker-end="url(#arrowSlate)"/>
-  <line x1="560" y1="272" x2="560" y2="283" stroke="#475569" stroke-width="1.6" marker-end="url(#arrowSlate)"/>
-  <rect x="100" y="285" width="164" height="54" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
-  <text x="182" y="301" text-anchor="middle" class="mono" font-size="10.2" font-weight="700" fill="#0F172A">W_Q Projection</text>
-  <text x="182" y="315" text-anchor="middle" class="mono" font-size="9.2" fill="#64748B">H_q × 64 (896)</text>
-  <rect x="110" y="320" width="144" height="15" rx="4" fill="#FFF4ED" stroke="#FDBA74" stroke-width="0.9"/>
-  <text x="182" y="330.5" text-anchor="middle" class="mono" font-size="8.8" font-weight="700" fill="#9C2B08">QK-Norm + RoPE</text>
-  <rect x="289" y="285" width="164" height="54" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
-  <text x="371" y="301" text-anchor="middle" class="mono" font-size="10.2" font-weight="700" fill="#0F172A">W_K Projection</text>
-  <text x="371" y="315" text-anchor="middle" class="mono" font-size="9.2" fill="#64748B">H_kv × 64 (128)</text>
-  <rect x="299" y="320" width="144" height="15" rx="4" fill="#FFF4ED" stroke="#FDBA74" stroke-width="0.9"/>
-  <text x="371" y="330.5" text-anchor="middle" class="mono" font-size="8.8" font-weight="700" fill="#9C2B08">QK-Norm + RoPE</text>
-  <rect x="478" y="285" width="164" height="54" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
-  <text x="560" y="301" text-anchor="middle" class="mono" font-size="10.2" font-weight="700" fill="#0F172A">W_V Projection</text>
-  <text x="560" y="315" text-anchor="middle" class="mono" font-size="9.2" fill="#64748B">H_kv × 64 (128)</text>
-  <rect x="488" y="320" width="144" height="15" rx="4" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="0.9"/>
-  <text x="560" y="330.5" text-anchor="middle" class="mono" font-size="8.8" font-weight="700" fill="#334155">Direct to FA-2</text>
-  <line x1="182" y1="339" x2="182" y2="356" stroke="#D9480F" stroke-width="1.6" marker-end="url(#arrowEmber)"/>
-  <line x1="371" y1="339" x2="371" y2="356" stroke="#D9480F" stroke-width="1.6" marker-end="url(#arrowEmber)"/>
-  <line x1="560" y1="339" x2="560" y2="356" stroke="#D9480F" stroke-width="1.6" marker-end="url(#arrowEmber)"/>
-  <rect x="100" y="358" width="366" height="48" rx="8" fill="#FFF4ED" stroke="#D9480F" stroke-width="1.6"/>
-  <text x="283.0" y="378" text-anchor="middle" class="sans" font-size="11.8" font-weight="800" fill="#9C2B08">FlashAttention-2 (Causal · Online Softmax · GQA)</text>
-  <text x="283.0" y="395" text-anchor="middle" class="mono" font-size="9.3" fill="#D9480F">O(N) HBM · SRAM Tiling · Paged FlashDecoding</text>
-  <line x1="466" y1="382" x2="488" y2="382" stroke="#D9480F" stroke-width="1.8" marker-end="url(#arrowEmber)"/>
-  <rect x="492" y="358" width="150" height="48" rx="8" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.4"/>
-  <text x="567.0" y="379" text-anchor="middle" class="mono" font-size="10.8" font-weight="700" fill="#0F172A">W_O Projection</text>
-  <text x="567.0" y="395" text-anchor="middle" class="mono" font-size="9.2" fill="#64748B">[B, T, D] BF16</text>
-  <path d="M 567.0 406 L 567.0 436 L 432 436" fill="none" stroke="#1D4ED8" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
-  <circle cx="412" cy="436" r="14" fill="url(#blueGrad)"/>
-  <text x="412" y="441" text-anchor="middle" class="sans" font-size="16" font-weight="800" fill="#FFFFFF">+</text>
-  <rect x="216.0" y="425.0" width="148.0" height="22.0" rx="11.0" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1"/>
-  <text x="290.0" y="439.3" text-anchor="middle" class="mono" font-size="9.2" font-weight="700" fill="#1E3A8A">Fused Add + RMSNorm</text>
+  <line x1="208" y1="66" x2="241" y2="66" stroke="#111827" stroke-width="1.2" marker-end="url(#arr-k)"/>
 
-  <line x1="412" y1="450" x2="412" y2="460" stroke="#6D28D9" stroke-width="1.8"/>
-  <circle cx="412" cy="460" r="3.5" fill="#6D28D9"/>
-  <path d="M 412 460 L 60 460 L 60 632 L 390 632" fill="none" stroke="#6D28D9" stroke-width="2" marker-end="url(#arrowViolet)"/>
-  <rect x="86" y="472" width="570" height="140" rx="10" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1.2"/>
-  <text x="222" y="491" class="mono" font-size="10" font-weight="700" fill="#4C1D95">B. SwiGLU FFN (d_ff = 2688 on 320M · 2048 on 125M)</text>
-  <path d="M 154 460 L 154 514" fill="none" stroke="#6D28D9" stroke-width="1.8" marker-end="url(#arrowViolet)"/>
-  <rect x="98" y="518" width="112" height="50" rx="7" fill="#FFFFFF" stroke="#6D28D9" stroke-width="1.3"/>
-  <text x="154" y="540" text-anchor="middle" class="mono" font-size="10.2" font-weight="700" fill="#0F172A">Pre-RMSNorm</text>
-  <text x="154" y="556" text-anchor="middle" class="mono" font-size="9" fill="#64748B">[B, T, D]</text>
-  <path d="M 210 543 L 225 543 L 225 523 L 236 523" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrowSlate)"/>
-  <path d="M 210 543 L 225 543 L 225 575 L 236 575" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrowSlate)"/>
-  <rect x="240" y="505" width="136" height="36" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
-  <text x="308" y="521" text-anchor="middle" class="mono" font-size="9.8" font-weight="700" fill="#0F172A">W_gate [D → d_ff]</text>
-  <text x="308" y="534" text-anchor="middle" class="mono" font-size="8.8" fill="#6D28D9">cuBLASLt BF16</text>
-  <rect x="240" y="557" width="136" height="36" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
-  <text x="308" y="573" text-anchor="middle" class="mono" font-size="9.8" font-weight="700" fill="#0F172A">W_up [D → d_ff]</text>
-  <text x="308" y="586" text-anchor="middle" class="mono" font-size="8.8" fill="#6D28D9">cuBLASLt BF16</text>
-  <path d="M 376 523 L 398 540" fill="none" stroke="#D9480F" stroke-width="1.6" marker-end="url(#arrowEmber)"/>
-  <path d="M 376 575 L 398 556" fill="none" stroke="#D9480F" stroke-width="1.6" marker-end="url(#arrowEmber)"/>
-  <rect x="402" y="518" width="110" height="58" rx="8" fill="#FFF4ED" stroke="#D9480F" stroke-width="1.5"/>
-  <text x="457" y="538" text-anchor="middle" class="mono" font-size="10.2" font-weight="800" fill="#9C2B08">Fused SwiGLU</text>
-  <text x="457" y="554" text-anchor="middle" class="mono" font-size="9.2" fill="#D9480F">SiLU(g) ⊙ u</text>
-  <text x="457" y="568" text-anchor="middle" class="mono" font-size="8.5" fill="#64748B">vec BF162 I/O</text>
-  <line x1="512" y1="547" x2="530" y2="547" stroke="#475569" stroke-width="1.6" marker-end="url(#arrowSlate)"/>
-  <rect x="534" y="518" width="108" height="58" rx="8" fill="#FFFFFF" stroke="#6D28D9" stroke-width="1.4"/>
-  <text x="588" y="543" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" fill="#0F172A">W_down</text>
-  <text x="588" y="559" text-anchor="middle" class="mono" font-size="9" fill="#64748B">[d_ff → D]</text>
-  <path d="M 588 576 L 588 632 L 432 632" fill="none" stroke="#6D28D9" stroke-width="1.8" marker-end="url(#arrowViolet)"/>
-  <circle cx="412" cy="632" r="14" fill="url(#violetGrad)"/>
-  <text x="412" y="637" text-anchor="middle" class="sans" font-size="16" font-weight="800" fill="#FFFFFF">+</text>
-  <path d="M 412 646 L 412 674 L 108 674 L 108 688" fill="none" stroke="#1D4ED8" stroke-width="2" marker-end="url(#arrowBlue)"/>
-  <g filter="url(#cardShadow)">
-    <rect x="30" y="692" width="156" height="54" rx="10" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.4"/>
-    <rect x="214" y="692" width="224" height="54" rx="10" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.5"/>
-    <rect x="466" y="692" width="254" height="54" rx="10" fill="#FFF4ED" stroke="#D9480F" stroke-width="1.5"/>
-  </g>
-  <text x="108" y="714" text-anchor="middle" class="card-title">Final RMSNorm</text>
-  <text x="108" y="733" text-anchor="middle" class="code-sm">[B, T, D] → BF16</text>
-  <line x1="186" y1="719" x2="210" y2="719" stroke="#0F766E" stroke-width="2" marker-end="url(#arrowTeal)"/>
-  <text x="326" y="714" text-anchor="middle" class="card-title" fill="#115E59">Tied LM Head (W_embᵀ)</text>
-  <text x="326" y="733" text-anchor="middle" class="code-sm">Shared [D, V] · Zero extra params</text>
-  <line x1="438" y1="719" x2="462" y2="719" stroke="#D9480F" stroke-width="2" marker-end="url(#arrowEmber)"/>
-  <text x="593" y="714" text-anchor="middle" class="card-title" fill="#9C2B08">Fused Chunked Cross-Entropy</text>
-  <text x="593" y="733" text-anchor="middle" class="code-sm">Online Softmax · ignore_index=-100</text>
-  <text x="30" y="794" class="caption">* SFT sets ignore_index = -100 on non-assistant tokens; DPO &amp; Eval reuse per_token_nll directly from the same kernel.</text>
-  <g filter="url(#cardShadow)">
-    <rect x="814" y="92" width="396" height="348" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
-    <path d="M 826 92 L 1198 92 Q 1210 92 1210 104 L 1210 130 L 814 130 L 814 104 Q 814 92 826 92 Z" fill="#0F172A"/>
-  </g>
-  <text x="830" y="116" class="sans" font-size="12.5" font-weight="700" fill="#F8FAFC">Model Specifications (Exact Header Contract)</text>
-  <text x="830" y="152" class="mono" font-size="10.2" font-weight="700" fill="#64748B">HYPERPARAMETER</text>
-  <text x="1058" y="152" text-anchor="end" class="mono" font-size="10.2" font-weight="700" fill="#115E59">Flint-125M</text>
-  <text x="1194" y="152" text-anchor="end" class="mono" font-size="10.2" font-weight="700" fill="#1E3A8A">Flint-320M</text>
-  <line x1="828" y1="160" x2="1196" y2="160" stroke="#CBD5E1" stroke-width="1.2"/>
-  <text x="830" y="179.0" class="sans" font-size="11" font-weight="600" fill="#334155">Vocab Size (V)</text>
-  <text x="1058" y="179.0" text-anchor="end" class="mono" font-size="10.5" font-weight="600" fill="#115E59">32,768</text>
-  <text x="1194" y="179.0" text-anchor="end" class="mono" font-size="10.5" font-weight="600" fill="#1E3A8A">32,768</text>
-  <rect x="824" y="187.5" width="376" height="21" rx="4" fill="#F1F5F9"/>
-  <text x="830" y="201.5" class="sans" font-size="11" font-weight="600" fill="#334155">Hidden Dim (d_model)</text>
-  <text x="1058" y="201.5" text-anchor="end" class="mono" font-size="10.5" font-weight="600" fill="#115E59">768</text>
-  <text x="1194" y="201.5" text-anchor="end" class="mono" font-size="10.5" font-weight="600" fill="#1E3A8A">896</text>
-  <text x="830" y="224.0" class="sans" font-size="11" font-weight="600" fill="#334155">Layers (n_layers)</text>
-  <text x="1058" y="224.0" text-anchor="end" class="mono" font-size="10.5" font-weight="600" fill="#115E59">16</text>
-  <text x="1194" y="224.0" text-anchor="end" class="mono" font-size="10.5" font-weight="600" fill="#1E3A8A">32 (Deep-Narrow)</text>
-  <rect x="824" y="232.5" width="376" height="21" rx="4" fill="#F1F5F9"/>
-  <text x="830" y="246.5" class="sans" font-size="11" font-weight="600" fill="#334155">Query Heads (n_heads)</text>
-  <text x="1058" y="246.5" text-anchor="end" class="mono" font-size="10.5" font-weight="600" fill="#115E59">12</text>
-  <text x="1194" y="246.5" text-anchor="end" class="mono" font-size="10.5" font-weight="600" fill="#1E3A8A">14</text>
-  <text x="830" y="269.0" class="sans" font-size="11" font-weight="600" fill="#334155">KV Heads (GQA ratio)</text>
-  <text x="1058" y="269.0" text-anchor="end" class="mono" font-size="10.5" font-weight="600" fill="#115E59">2 (6:1)</text>
-  <text x="1194" y="269.0" text-anchor="end" class="mono" font-size="10.5" font-weight="600" fill="#1E3A8A">2 (7:1)</text>
-  <rect x="824" y="277.5" width="376" height="21" rx="4" fill="#F1F5F9"/>
-  <text x="830" y="291.5" class="sans" font-size="11" font-weight="600" fill="#334155">Head Dim (head_dim)</text>
-  <text x="1058" y="291.5" text-anchor="end" class="mono" font-size="10.5" font-weight="600" fill="#115E59">64</text>
-  <text x="1194" y="291.5" text-anchor="end" class="mono" font-size="10.5" font-weight="600" fill="#1E3A8A">64</text>
-  <text x="830" y="314.0" class="sans" font-size="11" font-weight="600" fill="#334155">SwiGLU FFN (d_ff)</text>
-  <text x="1058" y="314.0" text-anchor="end" class="mono" font-size="10.5" font-weight="600" fill="#115E59">2,048</text>
-  <text x="1194" y="314.0" text-anchor="end" class="mono" font-size="10.5" font-weight="600" fill="#1E3A8A">2,688</text>
-  <rect x="824" y="322.5" width="376" height="21" rx="4" fill="#F1F5F9"/>
-  <text x="830" y="336.5" class="sans" font-size="11" font-weight="600" fill="#334155">Max Context (T)</text>
-  <text x="1058" y="336.5" text-anchor="end" class="mono" font-size="10.5" font-weight="600" fill="#115E59">2,048</text>
-  <text x="1194" y="336.5" text-anchor="end" class="mono" font-size="10.5" font-weight="600" fill="#1E3A8A">2,048</text>
-  <text x="830" y="359.0" class="sans" font-size="11" font-weight="600" fill="#334155">Embedding (Tied)</text>
-  <text x="1058" y="359.0" text-anchor="end" class="mono" font-size="10.5" font-weight="600" fill="#115E59">25.17M</text>
-  <text x="1194" y="359.0" text-anchor="end" class="mono" font-size="10.5" font-weight="600" fill="#1E3A8A">29.36M</text>
-  <rect x="824" y="367.5" width="376" height="21" rx="4" fill="#F1F5F9"/>
-  <text x="830" y="381.5" class="sans" font-size="11" font-weight="600" fill="#334155">Non-Emb Params</text>
-  <text x="1058" y="381.5" text-anchor="end" class="mono" font-size="10.5" font-weight="600" fill="#115E59">97.54M</text>
-  <text x="1194" y="381.5" text-anchor="end" class="mono" font-size="10.5" font-weight="600" fill="#1E3A8A">289.99M</text>
-  <text x="830" y="404.0" class="sans" font-size="11" font-weight="700" fill="#0F172A">Total Params</text>
-  <text x="1058" y="404.0" text-anchor="end" class="mono" font-size="10.5" font-weight="700" fill="#115E59">122.71M</text>
-  <text x="1194" y="404.0" text-anchor="end" class="mono" font-size="10.5" font-weight="700" fill="#1E3A8A">319.35M</text>
-  <rect x="824" y="412.5" width="376" height="21" rx="4" fill="#F1F5F9"/>
-  <text x="830" y="426.5" class="sans" font-size="11" font-weight="700" fill="#0F172A">KV Cache @ T=2048</text>
-  <text x="1058" y="426.5" text-anchor="end" class="mono" font-size="10.5" font-weight="700" fill="#115E59">16.0 MiB</text>
-  <text x="1194" y="426.5" text-anchor="end" class="mono" font-size="10.5" font-weight="700" fill="#1E3A8A">32.0 MiB</text>
-  <g filter="url(#cardShadow)">
-    <rect x="814" y="456" width="396" height="150" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
-  </g>
-  <text x="830" y="480" class="sec-title">Flint-320M Parameter Breakdown (319.35M)</text>
-  <rect x="830.0" y="494" width="33.5" height="26" rx="6" fill="#0F766E"/>
-  <text x="846.7" y="511" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#FFFFFF">9%</text>
-  <rect x="863.5" y="494" width="66.9" height="26" rx="0" fill="#1D4ED8"/>
-  <text x="896.9" y="511" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#FFFFFF">18.4%</text>
-  <rect x="930.4" y="494" width="263.6" height="26" rx="0" fill="#6D28D9"/>
-  <text x="1062.2" y="511" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#FFFFFF">72.4%</text>
-  <rect x="830" y="531.0" width="10" height="10" rx="2.5" fill="#6D28D9"/>
-  <text x="846" y="540.0" class="sans" font-size="10.8" fill="#334155">SwiGLU FFN (32 × 7.23M)</text>
-  <text x="1194" y="540.0" text-anchor="end" class="mono" font-size="10.4" font-weight="700" fill="#0F172A">231.21M (72.4%)</text>
-  <rect x="830" y="547.5" width="10" height="10" rx="2.5" fill="#1D4ED8"/>
-  <text x="846" y="556.5" class="sans" font-size="10.8" fill="#334155">GQA Attention (32 × 1.84M)</text>
-  <text x="1194" y="556.5" text-anchor="end" class="mono" font-size="10.4" font-weight="700" fill="#0F172A">58.72M (18.4%)</text>
-  <rect x="830" y="564.0" width="10" height="10" rx="2.5" fill="#0F766E"/>
-  <text x="846" y="573.0" class="sans" font-size="10.8" fill="#334155">Tied Embeddings (32768 × 896)</text>
-  <text x="1194" y="573.0" text-anchor="end" class="mono" font-size="10.4" font-weight="700" fill="#0F172A">29.36M (9.2%)</text>
-  <rect x="830" y="580.5" width="10" height="10" rx="2.5" fill="#D9480F"/>
-  <text x="846" y="589.5" class="sans" font-size="10.8" fill="#334155">RMSNorm + Per-Head QK-Norm</text>
-  <text x="1194" y="589.5" text-anchor="end" class="mono" font-size="10.4" font-weight="700" fill="#0F172A">0.06M (0.02%)</text>
-  <g filter="url(#cardShadow)">
-    <rect x="814" y="622" width="396" height="168" rx="12" fill="#FFFFFF" stroke="#FDBA74" stroke-width="1.5"/>
-  </g>
-  <text x="830" y="646" class="sec-title" fill="#9C2B08">Key Architectural Choices</text>
-  <circle cx="834" cy="666.5" r="2.6" fill="#D9480F"/>
-  <text x="843" y="670.0" class="sans" font-size="10.8" font-weight="700" fill="#0F172A">Deep-Narrow (32L × 896d):</text>
-  <text x="843" y="683.0" class="sans" font-size="10" fill="#64748B">Higher reasoning depth per param (MobileLLM / SmolLM2).</text>
-  <circle cx="834" cy="695.0" r="2.6" fill="#D9480F"/>
-  <text x="843" y="698.5" class="sans" font-size="10.8" font-weight="700" fill="#0F172A">Per-Head QK-Norm + NeoX RoPE:</text>
-  <text x="843" y="711.5" class="sans" font-size="10" fill="#64748B">Prevents BF16 attention logit spikes at aggressive LR.</text>
-  <circle cx="834" cy="723.5" r="2.6" fill="#D9480F"/>
-  <text x="843" y="727.0" class="sans" font-size="10.8" font-weight="700" fill="#0F172A">GQA 7:1 (2 KV Heads):</text>
-  <text x="843" y="740.0" class="sans" font-size="10" fill="#64748B">Cuts KV Cache 7× → 32 MiB @ 2K ctx, fast decode.</text>
-  <circle cx="834" cy="752.0" r="2.6" fill="#D9480F"/>
-  <text x="843" y="755.5" class="sans" font-size="10.8" font-weight="700" fill="#0F172A">Tied Embeddings + FP32 Grads:</text>
-  <text x="843" y="768.5" class="sans" font-size="10" fill="#64748B">Saves 29.4M params; lossless grad accumulation.</text>
+  <rect x="244" y="44" width="286" height="44" rx="1.5" fill="#EFF6F1" stroke="#2E6B4E" stroke-width="1.2"/>
+  <text x="387" y="62" text-anchor="middle" class="box-title">Token Embedding (<tspan class="math-i">W</tspan><tspan dy="2.5" font-size="7.5" class="serif">emb</tspan><tspan dy="-2.5">)</tspan></text>
+  <text x="387" y="78" text-anchor="middle" class="math">[<tspan class="math-i">V</tspan>, <tspan class="math-i">D</tspan>] BF16 → <tspan class="math-i">x</tspan><tspan dy="2.5" font-size="7.5" class="serif">0</tspan><tspan dy="-2.5"> ∈ [</tspan><tspan class="math-i">B</tspan>, <tspan class="math-i">T</tspan>, <tspan class="math-i">D</tspan>] (tied)</text>
+
+  <!-- Tied embedding weight-sharing dashed feedback line -->
+  <path d="M 530 66 L 674 66 L 674 664 L 304 664 L 304 649" fill="none" stroke="#2E6B4E" stroke-width="1.15" stroke-dasharray="4,3" marker-end="url(#arr-g)"/>
+  <rect x="658" y="284" width="32" height="168" fill="#FFFFFF"/>
+  <text x="674" y="368" text-anchor="middle" transform="rotate(-90 674 368)" class="code-muted c-pine">Tied W_emb (saves 29.4M)</text>
+
+  <line x1="362" y1="88" x2="362" y2="122" stroke="#111827" stroke-width="1.2" marker-end="url(#arr-k)"/>
+
+  <!-- Transformer Block x N dashed enclosure -->
+  <rect x="24" y="125" width="602" height="444" rx="2" fill="none" stroke="#1F4E79" stroke-width="1.2" stroke-dasharray="5,3"/>
+  <rect x="36" y="116" width="218" height="17" fill="#FFFFFF"/>
+  <text x="41" y="128" class="panel-lbl c-blue" font-size="10">Transformer Block × <tspan class="math-i c-blue">N</tspan>  (16L / 32L)</text>
+  <rect x="466" y="116" width="148" height="17" fill="#FFFFFF"/>
+  <text x="540" y="128" text-anchor="middle" class="code-muted">Activation Checkpointed</text>
+
+  <!-- Sub-block A: GQA Self-Attention -->
+  <rect x="76" y="146" width="534" height="202" rx="1.5" fill="#F8FAFC" stroke="#94A3B8" stroke-width="0.9"/>
+  <text x="86" y="162" class="phase-lbl c-blue">A. GROUPED-QUERY ATTENTION (6:1 / 7:1 GQA)</text>
+
+  <!-- Residual skip 1 -->
+  <circle cx="362" cy="137" r="2.8" fill="#111827"/>
+  <path d="M 362 137 L 50 137 L 50 369 L 346 369" fill="none" stroke="#111827" stroke-width="1.15" marker-end="url(#arr-k)"/>
+  <text x="40" y="254" text-anchor="middle" transform="rotate(-90 40 254)" class="code-muted">Residual skip (BF16)</text>
+  <line x1="362" y1="139" x2="362" y2="169" stroke="#111827" stroke-width="1.15" marker-end="url(#arr-k)"/>
+
+  <!-- Pre-RMSNorm 1 -->
+  <rect x="260" y="172" width="204" height="26" rx="1.5" fill="#FFFFFF" stroke="#1F4E79" stroke-width="1.1"/>
+  <text x="362" y="188.5" text-anchor="middle" class="box-title" font-size="10">Pre-RMSNorm  <tspan class="code-muted">(FP32 acc)</tspan></text>
+
+  <!-- Fan-out to Q, K, V -->
+  <line x1="362" y1="198" x2="362" y2="209" stroke="#111827" stroke-width="1.1"/>
+  <line x1="166" y1="209" x2="520" y2="209" stroke="#111827" stroke-width="1.1"/>
+  <line x1="166" y1="209" x2="166" y2="219" stroke="#111827" stroke-width="1.1" marker-end="url(#arr-k)"/>
+  <line x1="343" y1="209" x2="343" y2="219" stroke="#111827" stroke-width="1.1" marker-end="url(#arr-k)"/>
+  <line x1="520" y1="209" x2="520" y2="219" stroke="#111827" stroke-width="1.1" marker-end="url(#arr-k)"/>
+
+  <!-- W_Q, W_K, W_V -->
+  <rect x="90" y="222" width="152" height="50" rx="1.5" fill="#FFFFFF" stroke="#374151" stroke-width="1.05"/>
+  <text x="166" y="237" text-anchor="middle" class="box-title" font-size="10"><tspan class="math-i">W</tspan><tspan dy="2" font-size="7.5" class="serif">Q</tspan><tspan dy="-2"> Projection</tspan></text>
+  <text x="166" y="250" text-anchor="middle" class="code-muted">[B, T, H_q, 64] (896)</text>
+  <rect x="98" y="255" width="136" height="13" rx="1" fill="#FBF2EF" stroke="#A63A24" stroke-width="0.75"/>
+  <text x="166" y="264.5" text-anchor="middle" class="code-sm c-brick">QK-Norm + NeoX RoPE</text>
+
+  <rect x="267" y="222" width="152" height="50" rx="1.5" fill="#FFFFFF" stroke="#374151" stroke-width="1.05"/>
+  <text x="343" y="237" text-anchor="middle" class="box-title" font-size="10"><tspan class="math-i">W</tspan><tspan dy="2" font-size="7.5" class="serif">K</tspan><tspan dy="-2"> Projection</tspan></text>
+  <text x="343" y="250" text-anchor="middle" class="code-muted">[B, T, H_kv, 64] (128)</text>
+  <rect x="275" y="255" width="136" height="13" rx="1" fill="#FBF2EF" stroke="#A63A24" stroke-width="0.75"/>
+  <text x="343" y="264.5" text-anchor="middle" class="code-sm c-brick">QK-Norm + NeoX RoPE</text>
+
+  <rect x="444" y="222" width="152" height="50" rx="1.5" fill="#FFFFFF" stroke="#374151" stroke-width="1.05"/>
+  <text x="520" y="237" text-anchor="middle" class="box-title" font-size="10"><tspan class="math-i">W</tspan><tspan dy="2" font-size="7.5" class="serif">V</tspan><tspan dy="-2"> Projection</tspan></text>
+  <text x="520" y="250" text-anchor="middle" class="code-muted">[B, T, H_kv, 64] (128)</text>
+  <rect x="452" y="255" width="136" height="13" rx="1" fill="#F3F4F6" stroke="#9CA3AF" stroke-width="0.75"/>
+  <text x="520" y="264.5" text-anchor="middle" class="code-sm c-muted">Direct to Attention</text>
+
+  <line x1="166" y1="272" x2="166" y2="288" stroke="#111827" stroke-width="1.1" marker-end="url(#arr-k)"/>
+  <line x1="343" y1="272" x2="343" y2="288" stroke="#111827" stroke-width="1.1" marker-end="url(#arr-k)"/>
+  <path d="M 520 272 L 520 281 L 412 281 L 412 288" fill="none" stroke="#111827" stroke-width="1.1" marker-end="url(#arr-k)"/>
+
+  <!-- FlashAttention-2 + W_O -->
+  <rect x="90" y="291" width="334" height="44" rx="1.5" fill="#FBF2EF" stroke="#A63A24" stroke-width="1.2"/>
+  <text x="257" y="309" text-anchor="middle" class="box-title c-brick-dk">FlashAttention-2 (Causal · Online Softmax · GQA)</text>
+  <text x="257" y="325" text-anchor="middle" class="math c-brick-dk"><tspan class="math-i c-brick-dk">O</tspan>(<tspan class="math-i c-brick-dk">N</tspan>) HBM · SRAM Tiling · Paged FlashDecoding</text>
+
+  <line x1="424" y1="313" x2="450" y2="313" stroke="#111827" stroke-width="1.15" marker-end="url(#arr-k)"/>
+
+  <rect x="453" y="291" width="143" height="44" rx="1.5" fill="#FFFFFF" stroke="#1F4E79" stroke-width="1.1"/>
+  <text x="524.5" y="310" text-anchor="middle" class="box-title" font-size="10.2"><tspan class="math-i">W</tspan><tspan dy="2" font-size="7.5" class="serif">O</tspan><tspan dy="-2"> Projection</tspan></text>
+  <text x="524.5" y="325" text-anchor="middle" class="code-muted">[B, T, D] BF16</text>
+
+  <!-- Residual Add 1 -->
+  <path d="M 524.5 335 L 524.5 369 L 378 369" fill="none" stroke="#111827" stroke-width="1.15" marker-end="url(#arr-k)"/>
+  <circle cx="362" cy="369" r="11" fill="#FFFFFF" stroke="#111827" stroke-width="1.3"/>
+  <line x1="356.5" y1="369" x2="367.5" y2="369" stroke="#111827" stroke-width="1.3"/>
+  <line x1="362" y1="363.5" x2="362" y2="374.5" stroke="#111827" stroke-width="1.3"/>
+  <text x="274" y="364" text-anchor="middle" class="code-muted c-blue">Fused Add + RMSNorm</text>
+
+  <!-- Residual skip 2 -->
+  <line x1="362" y1="380" x2="362" y2="393" stroke="#111827" stroke-width="1.15"/>
+  <circle cx="362" cy="393" r="2.8" fill="#111827"/>
+  <path d="M 362 393 L 50 393 L 50 548 L 346 548" fill="none" stroke="#111827" stroke-width="1.15" marker-end="url(#arr-k)"/>
+
+  <!-- Sub-block B: SwiGLU FFN -->
+  <rect x="76" y="405" width="534" height="122" rx="1.5" fill="#F8FAFC" stroke="#94A3B8" stroke-width="0.9"/>
+  <text x="170" y="421" class="phase-lbl c-violet">B. SwiGLU FEED-FORWARD NETWORK  (d_ff = 2048 / 2688)</text>
+
+  <path d="M 138 393 L 138 442" fill="none" stroke="#111827" stroke-width="1.15" marker-end="url(#arr-k)"/>
+  <rect x="90" y="445" width="96" height="44" rx="1.5" fill="#FFFFFF" stroke="#4A3F78" stroke-width="1.1"/>
+  <text x="138" y="464" text-anchor="middle" class="box-title" font-size="9.8">Pre-RMSNorm</text>
+  <text x="138" y="479" text-anchor="middle" class="code-muted">[B, T, D]</text>
+
+  <path d="M 186 467 L 202 467 L 202 449 L 215 449" fill="none" stroke="#111827" stroke-width="1.1" marker-end="url(#arr-k)"/>
+  <path d="M 186 467 L 202 467 L 202 494 L 215 494" fill="none" stroke="#111827" stroke-width="1.1" marker-end="url(#arr-k)"/>
+
+  <rect x="218" y="433" width="128" height="32" rx="1.5" fill="#FFFFFF" stroke="#374151" stroke-width="1.05"/>
+  <text x="282" y="447" text-anchor="middle" class="box-title" font-size="9.6"><tspan class="math-i">W</tspan><tspan dy="2" font-size="7.2" class="serif">gate</tspan><tspan dy="-2"> [D → d_ff]</tspan></text>
+  <text x="282" y="459.5" text-anchor="middle" class="code-muted">cuBLASLt / WMMA</text>
+
+  <rect x="218" y="478" width="128" height="32" rx="1.5" fill="#FFFFFF" stroke="#374151" stroke-width="1.05"/>
+  <text x="282" y="492" text-anchor="middle" class="box-title" font-size="9.6"><tspan class="math-i">W</tspan><tspan dy="2" font-size="7.2" class="serif">up</tspan><tspan dy="-2"> [D → d_ff]</tspan></text>
+  <text x="282" y="504.5" text-anchor="middle" class="code-muted">cuBLASLt / WMMA</text>
+
+  <path d="M 346 449 L 362 449 L 362 463 L 374 463" fill="none" stroke="#111827" stroke-width="1.1" marker-end="url(#arr-k)"/>
+  <path d="M 346 494 L 362 494 L 362 479 L 374 479" fill="none" stroke="#111827" stroke-width="1.1" marker-end="url(#arr-k)"/>
+
+  <rect x="377" y="446" width="102" height="50" rx="1.5" fill="#FBF2EF" stroke="#A63A24" stroke-width="1.15"/>
+  <text x="428" y="464" text-anchor="middle" class="box-title c-brick-dk" font-size="9.8">Fused SwiGLU</text>
+  <text x="428" y="478" text-anchor="middle" class="math c-brick-dk">SiLU(<tspan class="math-i c-brick-dk">g</tspan>) ⊙ <tspan class="math-i c-brick-dk">u</tspan></text>
+  <text x="428" y="491" text-anchor="middle" class="code-muted">BF162 vec I/O</text>
+
+  <line x1="479" y1="471" x2="498" y2="471" stroke="#111827" stroke-width="1.15" marker-end="url(#arr-k)"/>
+
+  <rect x="501" y="446" width="95" height="50" rx="1.5" fill="#FFFFFF" stroke="#4A3F78" stroke-width="1.1"/>
+  <text x="548.5" y="467" text-anchor="middle" class="box-title" font-size="10"><tspan class="math-i">W</tspan><tspan dy="2" font-size="7.5" class="serif">down</tspan></text>
+  <text x="548.5" y="483" text-anchor="middle" class="code-muted">[d_ff → D]</text>
+
+  <!-- Residual Add 2 -->
+  <path d="M 548.5 496 L 548.5 548 L 378 548" fill="none" stroke="#111827" stroke-width="1.15" marker-end="url(#arr-k)"/>
+  <circle cx="362" cy="548" r="11" fill="#FFFFFF" stroke="#111827" stroke-width="1.3"/>
+  <line x1="356.5" y1="548" x2="367.5" y2="548" stroke="#111827" stroke-width="1.3"/>
+  <line x1="362" y1="542.5" x2="362" y2="553.5" stroke="#111827" stroke-width="1.3"/>
+
+  <!-- Output Head Chain -->
+  <path d="M 362 559 L 362 584 L 98 584 L 98 597" fill="none" stroke="#111827" stroke-width="1.2" marker-end="url(#arr-k)"/>
+
+  <rect x="24" y="600" width="148" height="46" rx="1.5" fill="#FFFFFF" stroke="#1F4E79" stroke-width="1.15"/>
+  <text x="98" y="619" text-anchor="middle" class="box-title">Final RMSNorm</text>
+  <text x="98" y="635" text-anchor="middle" class="code-muted">[B, T, D] → BF16</text>
+
+  <line x1="172" y1="623" x2="199" y2="623" stroke="#111827" stroke-width="1.2" marker-end="url(#arr-k)"/>
+
+  <rect x="202" y="600" width="204" height="46" rx="1.5" fill="#EFF6F1" stroke="#2E6B4E" stroke-width="1.2"/>
+  <text x="304" y="619" text-anchor="middle" class="box-title">Tied LM Head (<tspan class="math-i">W</tspan><tspan dy="2.5" font-size="7.5" class="serif">emb</tspan><tspan dy="-6" font-size="7.5" class="serif">T</tspan><tspan dy="3.5">)</tspan></text>
+  <text x="304" y="635" text-anchor="middle" class="code-muted">Shared [D, V] · 0 extra params</text>
+
+  <line x1="406" y1="623" x2="433" y2="623" stroke="#111827" stroke-width="1.2" marker-end="url(#arr-k)"/>
+
+  <rect x="436" y="600" width="212" height="46" rx="1.5" fill="#FBF2EF" stroke="#A63A24" stroke-width="1.2"/>
+  <text x="542" y="619" text-anchor="middle" class="box-title c-brick-dk">Chunked Cross-Entropy</text>
+  <text x="542" y="635" text-anchor="middle" class="code-muted">Online Softmax · ignore=-100</text>
+
+  <!-- ================== RIGHT PANEL (b): Booktabs Three-Line Table ================== -->
+  <line x1="728" y1="44" x2="1116" y2="44" stroke="#111827" stroke-width="1.5"/>
+  <text x="732" y="60" class="tbl-hdr">Hyperparameter</text>
+  <text x="984" y="60" text-anchor="end" class="tbl-hdr">Flint-125M</text>
+  <text x="1112" y="60" text-anchor="end" class="tbl-hdr">Flint-320M</text>
+  <line x1="728" y1="67" x2="1116" y2="67" stroke="#111827" stroke-width="0.8"/>
+  <text x="732" y="83" class="tbl-cell">Vocabulary size (V)</text>
+  <text x="984" y="83" text-anchor="end" class="tbl-num">32,768</text>
+  <text x="1112" y="83" text-anchor="end" class="tbl-num">32,768</text>
+  <text x="732" y="104.5" class="tbl-cell">Hidden dimension (d_model)</text>
+  <text x="984" y="104.5" text-anchor="end" class="tbl-num">768</text>
+  <text x="1112" y="104.5" text-anchor="end" class="tbl-num">896</text>
+  <text x="732" y="126.0" class="tbl-cell">Decoder layers (n_layers)</text>
+  <text x="984" y="126.0" text-anchor="end" class="tbl-num">16</text>
+  <text x="1112" y="126.0" text-anchor="end" class="tbl-num">32</text>
+  <text x="732" y="147.5" class="tbl-cell">Query heads (n_heads)</text>
+  <text x="984" y="147.5" text-anchor="end" class="tbl-num">12</text>
+  <text x="1112" y="147.5" text-anchor="end" class="tbl-num">14</text>
+  <text x="732" y="169.0" class="tbl-cell">KV heads (GQA ratio)</text>
+  <text x="984" y="169.0" text-anchor="end" class="tbl-num">2 (6:1)</text>
+  <text x="1112" y="169.0" text-anchor="end" class="tbl-num">2 (7:1)</text>
+  <text x="732" y="190.5" class="tbl-cell">Head dimension (head_dim)</text>
+  <text x="984" y="190.5" text-anchor="end" class="tbl-num">64</text>
+  <text x="1112" y="190.5" text-anchor="end" class="tbl-num">64</text>
+  <text x="732" y="212.0" class="tbl-cell">SwiGLU FFN width (d_ff)</text>
+  <text x="984" y="212.0" text-anchor="end" class="tbl-num">2,048</text>
+  <text x="1112" y="212.0" text-anchor="end" class="tbl-num">2,688</text>
+  <text x="732" y="233.5" class="tbl-cell">Max context length (T)</text>
+  <text x="984" y="233.5" text-anchor="end" class="tbl-num">2,048</text>
+  <text x="1112" y="233.5" text-anchor="end" class="tbl-num">2,048</text>
+  <line x1="728" y1="243.0" x2="1116" y2="243.0" stroke="#D1D5DB" stroke-width="0.7"/>
+  <text x="732" y="257.0" class="tbl-cell">Tied embedding params</text>
+  <text x="984" y="257.0" text-anchor="end" class="tbl-num">25.17M</text>
+  <text x="1112" y="257.0" text-anchor="end" class="tbl-num">29.36M</text>
+  <text x="732" y="278.5" class="tbl-cell">Non-embedding params</text>
+  <text x="984" y="278.5" text-anchor="end" class="tbl-num">97.54M</text>
+  <text x="1112" y="278.5" text-anchor="end" class="tbl-num">289.99M</text>
+  <text x="732" y="300.0" class="tbl-cell" font-weight="700">Total parameters</text>
+  <text x="984" y="300.0" text-anchor="end" class="tbl-num" font-weight="700">122.71M</text>
+  <text x="1112" y="300.0" text-anchor="end" class="tbl-num" font-weight="700">319.35M</text>
+  <text x="732" y="321.5" class="tbl-cell" font-weight="700">KV cache @ T = 2048 (BF16)</text>
+  <text x="984" y="321.5" text-anchor="end" class="tbl-num" font-weight="700">16.0 MiB</text>
+  <text x="1112" y="321.5" text-anchor="end" class="tbl-num" font-weight="700">32.0 MiB</text>
+  <line x1="728" y1="332.0" x2="1116" y2="332.0" stroke="#111827" stroke-width="1.5"/>
+  <text x="728" y="362.0" class="panel-lbl">(c) Flint-320M Parameter Breakdown (319.35M)</text>
+  <rect x="728.0" y="378.0" width="35.7" height="24" fill="url(#hatch-pine)" stroke="#2E6B4E" stroke-width="1"/>
+  <text x="745.8" y="393.5" text-anchor="middle" class="code-sm c-pine-dk">9.2%</text>
+  <rect x="763.7" y="378.0" width="71.4" height="24" fill="url(#hatch-blue)" stroke="#1F4E79" stroke-width="1"/>
+  <text x="799.3" y="393.5" text-anchor="middle" class="code-sm c-blue-dk">18.4%</text>
+  <rect x="835.0" y="378.0" width="281.0" height="24" fill="#E5E7EB" stroke="#374151" stroke-width="1"/>
+  <text x="975.5" y="393.5" text-anchor="middle" class="code-sm c-ink">72.4%  (SwiGLU FFN)</text>
+  <rect x="728" y="411.5" width="10" height="10" fill="#E5E7EB" stroke="#374151" stroke-width="0.9"/>
+  <text x="744" y="420.0" class="tbl-cell">SwiGLU FFN (32 × 7.23M)</text>
+  <text x="1116" y="420.0" text-anchor="end" class="tbl-num">231.21M  (72.40%)</text>
+  <rect x="728" y="430.5" width="10" height="10" fill="url(#hatch-blue)" stroke="#1F4E79" stroke-width="0.9"/>
+  <text x="744" y="439.0" class="tbl-cell">GQA Attention (32 × 1.84M)</text>
+  <text x="1116" y="439.0" text-anchor="end" class="tbl-num">58.72M  (18.39%)</text>
+  <rect x="728" y="449.5" width="10" height="10" fill="url(#hatch-pine)" stroke="#2E6B4E" stroke-width="0.9"/>
+  <text x="744" y="458.0" class="tbl-cell">Tied Embeddings (32,768 × 896)</text>
+  <text x="1116" y="458.0" text-anchor="end" class="tbl-num">29.36M   (9.19%)</text>
+  <rect x="728" y="468.5" width="10" height="10" fill="#FBF2EF" stroke="#A63A24" stroke-width="0.9"/>
+  <text x="744" y="477.0" class="tbl-cell">RMSNorm + Per-Head QK-Norm</text>
+  <text x="1116" y="477.0" text-anchor="end" class="tbl-num">0.06M   (0.02%)</text>
+  <line x1="728" y1="500.0" x2="1116" y2="500.0" stroke="#D1D5DB" stroke-width="0.8"/>
+  <text x="728" y="514.0" class="panel-lbl" font-size="10.2">(d) Key Architectural Rationale</text>
+  <text x="728" y="531.0" class="box-sub">1. Deep-narrow (32L × 896d) boosts reasoning depth per parameter.</text>
+  <text x="728" y="547.5" class="box-sub">2. Per-head QK-Norm + NeoX RoPE stabilize BF16 logits at high LR.</text>
+  <text x="728" y="564.0" class="box-sub">3. 7:1 GQA cuts KV cache 7× (32 MiB @ 2K ctx) for fast decode.</text>
+  <text x="728" y="580.5" class="box-sub">4. Tied W_emb + FP32 grad accum save 29.4M params losslessly.</text>
+  <line x1="24" y1="690" x2="1116" y2="690" stroke="#E5E7EB" stroke-width="0.8"/>
+  <text x="24" y="709" class="caption"><tspan class="cap-bold">Figure 2:</tspan> FlintLM deep-narrow decoder architecture. (a) Layer-by-layer BF16 compute graph; SFT applies <tspan class="code">ignore_index=-100</tspan> on prompt tokens, and</text>
+  <text x="24" y="725" class="caption">DPO/Eval reuse per-token NLL from the same chunked cross-entropy kernel. (b) Contract hyperparameters in <tspan class="code">include/flint/config.hpp</tspan>. (c–d) Parameter budget &amp; rationale.</text>
 </svg>
