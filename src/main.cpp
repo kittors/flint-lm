@@ -4,10 +4,12 @@
 #include "flint/nvml_guard.hpp"
 #include "flint/types.hpp"
 
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -149,7 +151,20 @@ int run_status_or_gpu(int argc, char** argv, bool check_gpu_mode) {
         if ((std::strcmp(argv[i], "--config") == 0 || std::strcmp(argv[i], "-c") == 0) && i + 1 < argc) {
             config_files.emplace_back(argv[++i]);
         } else if (std::strcmp(argv[i], "--simulate-alloc-mb") == 0 && i + 1 < argc) {
-            simulate_alloc_mb = std::strtoull(argv[++i], nullptr, 10);
+            const char* raw = argv[++i];
+            if (raw[0] == '-' || raw[0] == '\0') {
+                std::fprintf(stderr, "[ERROR] Invalid --simulate-alloc-mb value: %s\n", raw);
+                return 1;
+            }
+            errno = 0;
+            char* endp = nullptr;
+            const unsigned long long parsed = std::strtoull(raw, &endp, 10);
+            if (errno == ERANGE || endp == raw || *endp != '\0' ||
+                parsed > std::numeric_limits<flint::u64>::max() / flint::MiB) {
+                std::fprintf(stderr, "[ERROR] --simulate-alloc-mb out of range: %s\n", raw);
+                return 1;
+            }
+            simulate_alloc_mb = static_cast<flint::u64>(parsed);
             run_sim = true;
         } else {
             std::fprintf(stderr, "Unknown argument: %s\n", argv[i]);
@@ -188,14 +203,22 @@ int run_status_or_gpu(int argc, char** argv, bool check_gpu_mode) {
                 cfg.vram_guard.yield_other_util_pct);
 
     if (check_gpu_mode) {
-        // Verify hard cap gate rejects over-budget allocation (> 15 GiB)
-        const flint::u64 over_cap_bytes = (flint::HARD_VRAM_LIMIT_MB + 1024ULL) * flint::MiB;
-        flint::Status over_st = guard.check_allocation_allowed(over_cap_bytes, 0);
-        if (over_st.ok()) {
-            std::fprintf(stderr, "[FAIL] Guard failed to reject over-cap allocation!\n");
-            return 1;
+        if (guard.config().enforce_hard_cap) {
+            const flint::u64 cap_bytes = guard.effective_max_vram_bytes();
+            const flint::u64 bump = 1024ULL * flint::MiB;
+            const flint::u64 over_cap_bytes =
+                (cap_bytes > std::numeric_limits<flint::u64>::max() - bump)
+                    ? std::numeric_limits<flint::u64>::max()
+                    : (cap_bytes + bump);
+            flint::Status over_st = guard.check_allocation_allowed(over_cap_bytes, 0);
+            if (over_st.ok()) {
+                std::fprintf(stderr, "[FAIL] Guard failed to reject over-cap allocation!\n");
+                return 1;
+            }
+            std::printf("[PASS] Over-cap allocation rejected: %s\n", over_st.message.c_str());
+        } else {
+            std::printf("[WARN] Hard cap enforcement disabled (dedicated single-tenant override active).\n");
         }
-        std::printf("[PASS] Over-cap allocation rejected: %s\n", over_st.message.c_str());
 
         if (run_sim) {
             flint::Status sim_st = guard.check_allocation_allowed(simulate_alloc_mb * flint::MiB, 0);

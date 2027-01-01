@@ -78,6 +78,7 @@ ifeq ($(HAS_NVCC),1)
 endif
 
 PUBLIC_HEADERS := $(wildcard include/flint/*.hpp)
+CUDA_HEADERS   := $(PUBLIC_HEADERS) $(wildcard src/*/*.hpp src/*/*.cuh)
 
 # Source discovery (automatically picks up module implementations while excluding standalone *_main files)
 ALL_CPP_SRCS := $(wildcard src/common/*.cpp src/data/*.cpp src/tokenizer/*.cpp \
@@ -135,7 +136,7 @@ $(BUILD_DIR)/obj/%.o: src/%.cpp $(PUBLIC_HEADERS)
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/obj/%.cu.o: src/%.cu $(PUBLIC_HEADERS)
+$(BUILD_DIR)/obj/%.cu.o: src/%.cu $(CUDA_HEADERS)
 	@mkdir -p $(dir $@)
 	$(NVCC) $(NVCCFLAGS) -c $< -o $@
 
@@ -154,11 +155,11 @@ $(BUILD_DIR)/test_%: tests/test_%.cpp $(FLINT_LIB) $(PUBLIC_HEADERS)
 	$(CXX) $(CXXFLAGS) $< $(FLINT_LIB) -o $@ $(LDFLAGS)
 
 ifeq ($(HAS_NVCC),1)
-$(BUILD_DIR)/test_%: tests/test_%.cu $(FLINT_LIB) $(PUBLIC_HEADERS)
+$(BUILD_DIR)/test_%: tests/test_%.cu $(FLINT_LIB) $(CUDA_HEADERS)
 	@mkdir -p $(dir $@)
 	$(NVCC) $(NVCCFLAGS) $< $(FLINT_LIB) -o $@ $(NVCC_LDFLAGS)
 
-$(BUILD_DIR)/bench_%: tests/bench_%.cu $(FLINT_LIB) $(PUBLIC_HEADERS)
+$(BUILD_DIR)/bench_%: tests/bench_%.cu $(FLINT_LIB) $(CUDA_HEADERS)
 	@mkdir -p $(dir $@)
 	$(NVCC) $(NVCCFLAGS) $< $(FLINT_LIB) -o $@ $(NVCC_LDFLAGS)
 endif

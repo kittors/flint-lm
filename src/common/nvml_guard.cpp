@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <sstream>
 #include <thread>
 
@@ -48,6 +49,16 @@ double bytes_to_gib(u64 bytes) noexcept {
 #else
     return 0;
 #endif
+}
+
+u64 saturating_add(u64 a, u64 b) noexcept {
+    constexpr u64 kMax = std::numeric_limits<u64>::max();
+    return (a > kMax - b) ? kMax : (a + b);
+}
+
+u64 saturating_mib_to_bytes(u64 mb) noexcept {
+    constexpr u64 kMaxMb = std::numeric_limits<u64>::max() / MiB;
+    return (mb > kMaxMb) ? std::numeric_limits<u64>::max() : (mb * MiB);
 }
 
 } // namespace
@@ -104,8 +115,17 @@ Status NvmlGuard::init(const VramGuardConfig& cfg) {
     cfg_ = cfg;
 
     // Enforce the <= 15 GiB shared-host safety ceiling unless explicitly unlocked on a dedicated host.
+    const bool high_vram_unlocked = allow_high_vram_override();
+    if (!high_vram_unlocked && !cfg_.enforce_hard_cap) {
+        std::fprintf(stderr,
+            "[FlintLM][NvmlGuard] Forcing enforce_hard_cap=true on shared host (<= %llu MiB ceiling). "
+            "Set FLINT_ALLOW_HIGH_VRAM=1 only on dedicated single-tenant GPUs.\n",
+            static_cast<unsigned long long>(HARD_VRAM_LIMIT_MB));
+        cfg_.enforce_hard_cap = true;
+    }
+
     u64 target_mb = cfg_.max_vram_mb;
-    if (!allow_high_vram_override() && target_mb > HARD_VRAM_LIMIT_MB) {
+    if (!high_vram_unlocked && target_mb > HARD_VRAM_LIMIT_MB) {
         std::fprintf(stderr,
             "[FlintLM][NvmlGuard] Clamping requested max_vram_mb=%llu MiB to shared-host hard cap %llu MiB (15 GiB). "
             "Set FLINT_ALLOW_HIGH_VRAM=1 only on dedicated single-tenant GPUs.\n",
@@ -116,8 +136,8 @@ Status NvmlGuard::init(const VramGuardConfig& cfg) {
     if (target_mb == 0) {
         target_mb = DEFAULT_VRAM_BUDGET_MB;
     }
-    effective_max_vram_bytes_ = target_mb * MiB;
-    min_system_free_bytes_    = cfg_.min_system_free_mb * MiB;
+    effective_max_vram_bytes_ = saturating_mib_to_bytes(target_mb);
+    min_system_free_bytes_    = saturating_mib_to_bytes(cfg_.min_system_free_mb);
 
 #if FLINT_HAS_NVML_HEADER && defined(__linux__)
     impl_->lib_handle = ::dlopen("libnvidia-ml.so.1", RTLD_LAZY | RTLD_LOCAL);
@@ -271,7 +291,7 @@ GpuSnapshot NvmlGuard::query() const {
 }
 
 Status NvmlGuard::check_allocation_allowed(u64 requested_bytes, u64 current_allocated_bytes) const {
-    const u64 projected_arena = current_allocated_bytes + requested_bytes;
+    const u64 projected_arena = saturating_add(current_allocated_bytes, requested_bytes);
     if (cfg_.enforce_hard_cap && projected_arena > effective_max_vram_bytes_) {
         std::ostringstream oss;
         oss << "VRAM budget exceeded: requested=" << bytes_to_mib(requested_bytes)
@@ -283,7 +303,7 @@ Status NvmlGuard::check_allocation_allowed(u64 requested_bytes, u64 current_allo
 
     if (nvml_ready_) {
         const GpuSnapshot snap = query();
-        const u64 projected_self = snap.self_vram_bytes + requested_bytes;
+        const u64 projected_self = saturating_add(snap.self_vram_bytes, requested_bytes);
         if (cfg_.enforce_hard_cap && projected_self > effective_max_vram_bytes_) {
             std::ostringstream oss;
             oss << "NVML self-process VRAM ceiling exceeded: self=" << bytes_to_mib(snap.self_vram_bytes)
@@ -291,7 +311,8 @@ Status NvmlGuard::check_allocation_allowed(u64 requested_bytes, u64 current_allo
                 << " MiB > cap=" << bytes_to_mib(effective_max_vram_bytes_) << " MiB";
             return Status::Error(StatusCode::VRAM_BUDGET_EXCEEDED, oss.str());
         }
-        if (snap.free_vram_bytes < requested_bytes + min_system_free_bytes_) {
+        const u64 required_free = saturating_add(requested_bytes, min_system_free_bytes_);
+        if (snap.free_vram_bytes < required_free) {
             std::ostringstream oss;
             oss << "Insufficient GPU headroom for co-located services: free="
                 << bytes_to_mib(snap.free_vram_bytes) << " MiB, req="
