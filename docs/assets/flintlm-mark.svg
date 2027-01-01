@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96" role="img" aria-label="FlintLM Icon Mark">
+  <title>FlintLM</title>
+  <rect x="0.5" y="0.5" width="95" height="95" rx="16" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+  <g transform="translate(13.5, 14.5) scale(1.08)">
+    <!-- Primary Faceted Flint Body (architectural beveled 'F') -->
+    <polygon points="8,58 8,16 20,6 40,6 31,17 20,17 20,29 36,29 27,40 20,40 20,58" fill="#0F172A"/>
+    <!-- Subtle top-left chamfer facet for mineral depth -->
+    <polygon points="8,16 20,6 20,17 8,21" fill="#334155"/>
+    <!-- Single Solid Cleaved Flint Shard (clean negative-space shear channel, rock-solid at 16px) -->
+    <polygon points="27,58 43,36 56,36 44,58" fill="#64748B"/>
+    <!-- Precision 4-Point Ignition Spark nestled into the upper-right strike notch -->
+    <path d="M 48,4 L 50.8,12.2 L 59,15 L 50.8,17.8 L 48,26 L 45.2,17.8 L 37,15 L 45.2,12.2 Z" fill="#B83B17"/>
+  </g>
+</svg>

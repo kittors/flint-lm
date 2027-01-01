@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 82" width="260" height="82" role="img" aria-label="FlintLM — Pure C++20 and CUDA Full-Lifecycle LLM">
+  <title>FlintLM</title>
+  <style>
+    .word-main {
+      font-family: 'Helvetica Neue', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+      font-size: 44px;
+      font-weight: 800;
+      letter-spacing: -1.3px;
+      fill: #F0F6FC;
+    }
+    .word-lm {
+      font-family: 'Helvetica Neue', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+      font-size: 44px;
+      font-weight: 300;
+      letter-spacing: -0.4px;
+      fill: #EA582C;
+    }
+    .word-sub {
+      font-family: 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
+      font-size: 9.4px;
+      font-weight: 600;
+      letter-spacing: 1.72px;
+      fill: #8B949E;
+    }
+  </style>
+  <g transform="translate(8, 9) scale(1.0)">
+    <!-- Primary Faceted Flint Body (architectural beveled 'F') -->
+    <polygon points="8,58 8,16 20,6 40,6 31,17 20,17 20,29 36,29 27,40 20,40 20,58" fill="#F0F6FC"/>
+    <!-- Subtle top-left chamfer facet for mineral depth -->
+    <polygon points="8,16 20,6 20,17 8,21" fill="#C9D1D9"/>
+    <!-- Single Solid Cleaved Flint Shard (clean negative-space shear channel, rock-solid at 16px) -->
+    <polygon points="27,58 43,36 56,36 44,58" fill="#6E7681"/>
+    <!-- Precision 4-Point Ignition Spark nestled into the upper-right strike notch -->
+    <path d="M 48,4 L 50.8,12.2 L 59,15 L 50.8,17.8 L 48,26 L 45.2,17.8 L 37,15 L 45.2,12.2 Z" fill="#EA582C"/>
+  </g>
+  <text x="84" y="49"><tspan class="word-main">Flint</tspan><tspan dx="2" class="word-lm">LM</tspan></text>
+  <text x="86" y="67" class="word-sub">PURE C++20 / CUDA LLM</text>
+</svg>

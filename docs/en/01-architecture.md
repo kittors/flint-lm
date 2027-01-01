@@ -231,20 +231,20 @@ Before every static arena allocation, `check_allocation_allowed(requested_bytes,
 2. NVML `self_vram_bytes + requested_bytes` ≤ `effective_max_vram_bytes_`.
 3. NVML `free_vram_bytes` ≥ `requested_bytes + min_system_free_bytes_` (default `4,096 MiB` preserved for co-located services).
 
-Between optimizer steps, `yield_if_needed()` inspects live NVML telemetry and applies tiered backoff when other PIDs are active on the same GPU:
+Between optimizer steps, `yield_if_needed()` dynamically queries per-PID GPU compute utilization via `nvmlDeviceGetProcessUtilization` (commit `bd6b4e0`), cleanly separating `self_sm_util_pct` from `other_sm_util_pct` (falling back to device-wide `gpu_util_pct` only when the driver does not expose per-process samples). This fixes a subtle real-world pitfall discovered during initial `kzhy` profiling: reading whole-card `gpu_util_pct` right after a training step mistakes FlintLM's own 100% SM burst for co-located production traffic and wastes 600 ms sleeping on an otherwise idle card. With per-PID separation, FlintLM runs at full speed when co-located services are idle while immediately yielding whenever `other_sm_util_pct >= yield_other_util_pct` or `free_vram < min_system_free_mb`:
 
 ```mermaid
 flowchart TD
-    S["End of Optimizer Step: yield_if_needed()"] --> Q["Query NVML (other_procs, gpu_util, free_vram)"]
+    S["End of Optimizer Step: yield_if_needed()"] --> Q["Query NVML (other_sm_util_pct via ProcessUtil, free_vram)"]
     Q --> C1{"free_vram < min_system_free_mb?"}
     C1 -- "Yes (Low Headroom)" --> Y1["Sleep min(max_yield, max(4x base, 1000ms))"]
-    C1 -- "No" --> C2{"other_procs > 0 AND gpu_util >= 85%?"}
+    C1 -- "No" --> C2{"other_procs > 0 AND other_sm_util >= 85%?"}
     C2 -- "Yes (Heavy Contention)" --> Y2["Sleep min(max_yield, 3x base)"]
-    C2 -- "No" --> C3{"other_procs > 0 AND gpu_util >= 70%?"}
+    C2 -- "No" --> C3{"other_procs > 0 AND other_sm_util >= 70%?"}
     C3 -- "Yes (Moderate)" --> Y3["Sleep min(max_yield, 2x base)"]
-    C3 -- "No" --> C4{"other_procs > 0 AND gpu_util >= yield_other_util_pct?"}
+    C3 -- "No" --> C4{"other_procs > 0 AND other_sm_util >= yield_other_util_pct?"}
     C4 -- "Yes (Light)" --> Y4["Sleep base yield_sleep_ms (200ms)"]
-    C4 -- "No (GPU Idle / Owned)" --> N["Return 0ms — Continue Immediately"]
+    C4 -- "No (Other Procs Idle)" --> N["Return 0ms — Continue Immediately"]
 ```
 
 ---
@@ -324,4 +324,4 @@ Paged KV Cache (1024 blocks x 16 tok): 256.00 MiB (16.00 KiB/tok)
 
 ---
 
-**Next Chapter:** *Chapter 02 — 24-Core Pure C++20 Data Cleaning, Deduplication & Mixing (to be published with Milestone 1 verified logs).*
+**Next Chapter:** [Chapter 02 — 24-Core Pure C++20 Data Cleaning, Deduplication & Mixing →](02-data-pipeline.md)

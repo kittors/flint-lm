@@ -1,0 +1,275 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 790" width="1140" height="790" role="img" aria-label="Figure 5: Blackwell CUDA Kernel Speedups, Memory Bandwidth, Tensor Core TFLOPS, and Quantized Decode Latency">
+  <title>Figure 5: Blackwell CUDA Kernel Speedups, Memory Bandwidth, Tensor Core TFLOPS, and Quantized Decode Latency</title>
+  <defs>
+    <!-- Crisp LaTeX stealth arrowheads -->
+    <marker id="arr-k" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="6.5" markerHeight="5.2" orient="auto-start-reverse">
+      <path d="M 0.5 0.8 L 9.5 4 L 0.5 7.2 L 2.4 4 Z" fill="#111827"/>
+    </marker>
+    <marker id="arr-b" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="6.5" markerHeight="5.2" orient="auto-start-reverse">
+      <path d="M 0.5 0.8 L 9.5 4 L 0.5 7.2 L 2.4 4 Z" fill="#1F4E79"/>
+    </marker>
+    <marker id="arr-r" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="6.5" markerHeight="5.2" orient="auto-start-reverse">
+      <path d="M 0.5 0.8 L 9.5 4 L 0.5 7.2 L 2.4 4 Z" fill="#A63A24"/>
+    </marker>
+    <marker id="arr-g" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="6.5" markerHeight="5.2" orient="auto-start-reverse">
+      <path d="M 0.5 0.8 L 9.5 4 L 0.5 7.2 L 2.4 4 Z" fill="#2E6B4E"/>
+    </marker>
+    <!-- Grayscale-safe academic hatching patterns -->
+    <pattern id="hatch-gray" width="7" height="7" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+      <rect width="7" height="7" fill="#F7F8FA"/>
+      <line x1="0" y1="0" x2="0" y2="7" stroke="#CBD5E1" stroke-width="1.1"/>
+    </pattern>
+    <pattern id="hatch-blue" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="#E3EDF6"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#1F4E79" stroke-width="0.85" opacity="0.45"/>
+    </pattern>
+    <pattern id="hatch-brick" width="6" height="6" patternTransform="rotate(-45 0 0)" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="#F7E4DF"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#A63A24" stroke-width="0.85" opacity="0.45"/>
+    </pattern>
+    <pattern id="hatch-pine" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="#E2F0E7"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#2E6B4E" stroke-width="0.85" opacity="0.45"/>
+    </pattern>
+    <pattern id="hatch-indigo" width="6" height="6" patternTransform="rotate(-45 0 0)" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="#EAE8F5"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#4A3F78" stroke-width="0.85" opacity="0.45"/>
+    </pattern>
+    <pattern id="hatch-ochre" width="6" height="6" patternTransform="rotate(90 0 0)" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="#F8F1DE"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#8C6516" stroke-width="0.8" opacity="0.4"/>
+    </pattern>
+  </defs>
+
+  <style>
+    .serif      { font-family: 'Times New Roman', 'STIX Two Text', Georgia, serif; }
+    .sans       { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; }
+    .mono       { font-family: 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace; }
+    .panel-lbl  { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 11.2px; font-weight: 700; fill: #111827; }
+    .box-title  { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 10.2px; font-weight: 700; fill: #111827; }
+    .box-sub    { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 9.0px; font-weight: 400; fill: #374151; }
+    .code       { font-family: 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 8.8px; fill: #1F2937; }
+    .code-sm    { font-family: 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 8.1px; fill: #1F2937; }
+    .code-muted { font-family: 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 8.1px; fill: #4B5563; }
+    .axis-lbl   { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 9.3px; font-weight: 600; fill: #111827; }
+    .tick       { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 8.6px; fill: #374151; }
+    .tbl-hdr    { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 8.9px; font-weight: 700; fill: #111827; }
+    .tbl-cell   { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 8.9px; fill: #1F2937; }
+    .tbl-num    { font-family: 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 8.6px; fill: #111827; }
+    .caption    { font-family: 'Times New Roman', 'STIX Two Text', Georgia, serif; font-size: 10.5px; fill: #1F2937; }
+    .cap-bold   { font-family: 'Times New Roman', 'STIX Two Text', Georgia, serif; font-size: 10.5px; font-weight: 700; fill: #111827; }
+    .c-ink      { fill: #111827 !important; }
+    .c-blue     { fill: #1F4E79 !important; }
+    .c-brick    { fill: #A63A24 !important; }
+    .c-pine     { fill: #2E6B4E !important; }
+    .c-indigo   { fill: #4A3F78 !important; }
+    .c-ochre    { fill: #8C6516 !important; }
+    .c-muted    { fill: #4B5563 !important; }
+  </style>
+
+  <rect x="0.5" y="0.5" width="1139" height="789" rx="2" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+  <text x="24" y="28" class="panel-lbl">(a) Optimization Speedup over Naive CUDA Baselines (Log₁₀ Scale)</text>
+  <line x1="198.0" y1="314" x2="198.0" y2="318" stroke="#111827" stroke-width="1.0"/>
+  <text x="198.0" y="329" text-anchor="middle" class="tick">1×</text>
+  <line x1="233.9" y1="44" x2="233.9" y2="314" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="233.9" y1="314" x2="233.9" y2="318" stroke="#111827" stroke-width="1.0"/>
+  <text x="233.9" y="329" text-anchor="middle" class="tick">2×</text>
+  <line x1="281.4" y1="44" x2="281.4" y2="314" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="281.4" y1="314" x2="281.4" y2="318" stroke="#111827" stroke-width="1.0"/>
+  <text x="281.4" y="329" text-anchor="middle" class="tick">5×</text>
+  <line x1="317.3" y1="44" x2="317.3" y2="314" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="317.3" y1="314" x2="317.3" y2="318" stroke="#111827" stroke-width="1.0"/>
+  <text x="317.3" y="329" text-anchor="middle" class="tick">10×</text>
+  <line x1="364.7" y1="44" x2="364.7" y2="314" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="364.7" y1="314" x2="364.7" y2="318" stroke="#111827" stroke-width="1.0"/>
+  <text x="364.7" y="329" text-anchor="middle" class="tick">25×</text>
+  <line x1="400.6" y1="44" x2="400.6" y2="314" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="400.6" y1="314" x2="400.6" y2="318" stroke="#111827" stroke-width="1.0"/>
+  <text x="400.6" y="329" text-anchor="middle" class="tick">50×</text>
+  <line x1="436.5" y1="44" x2="436.5" y2="314" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="436.5" y1="314" x2="436.5" y2="318" stroke="#111827" stroke-width="1.0"/>
+  <text x="436.5" y="329" text-anchor="middle" class="tick">100×</text>
+  <line x1="472.4" y1="44" x2="472.4" y2="314" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="472.4" y1="314" x2="472.4" y2="318" stroke="#111827" stroke-width="1.0"/>
+  <text x="472.4" y="329" text-anchor="middle" class="tick">200×</text>
+  <line x1="198" y1="44" x2="198" y2="314" stroke="#111827" stroke-width="1.1"/>
+  <line x1="198" y1="314" x2="484" y2="314" stroke="#111827" stroke-width="1.1"/>
+  <text x="341.0" y="344" text-anchor="middle" class="axis-lbl">End-to-End Kernel Speedup (×, CUDA Event timings)</text>
+  <text x="190" y="63" text-anchor="end" class="tbl-cell" font-weight="600">GEMM (cuBLASLt vs SIMT)</text>
+  <text x="190" y="74" text-anchor="end" class="code-muted">11.32→0.068ms</text>
+  <rect x="198" y="55" width="265.1" height="19" fill="url(#hatch-blue)" stroke="#1F4E79" stroke-width="1.05"/>
+  <text x="469.1" y="68" class="code-sm" font-weight="700" fill="#1F4E79">167.00×</text>
+  <text x="190" y="100" text-anchor="end" class="tbl-cell" font-weight="600">GEMM (Hand cp.async WMMA)</text>
+  <text x="190" y="111" text-anchor="end" class="code-muted">11.32→0.101ms</text>
+  <rect x="198" y="92" width="244.6" height="19" fill="url(#hatch-brick)" stroke="#A63A24" stroke-width="1.05"/>
+  <text x="448.6" y="105" class="code-sm" font-weight="700" fill="#A63A24">112.43×</text>
+  <text x="190" y="137" text-anchor="end" class="tbl-cell" font-weight="600">Fused Res+RMSNorm (Vec8)</text>
+  <text x="190" y="148" text-anchor="end" class="code-muted">0.474→0.011ms</text>
+  <rect x="198" y="129" width="197.1" height="19" fill="url(#hatch-pine)" stroke="#2E6B4E" stroke-width="1.05"/>
+  <text x="401.1" y="142" class="code-sm" font-weight="700" fill="#2E6B4E">44.90×</text>
+  <text x="190" y="174" text-anchor="end" class="tbl-cell" font-weight="600">FlashAttn-2 v2 Fwd (T=1024)*</text>
+  <text x="190" y="185" text-anchor="end" class="code-muted">8.674→0.401ms</text>
+  <rect x="198" y="166" width="159.2" height="19" fill="#FBF2EF" stroke="#A63A24" stroke-width="1.05"/>
+  <text x="363.2" y="179" class="code-sm" font-weight="700" fill="#A63A24">21.62×</text>
+  <text x="190" y="211" text-anchor="end" class="tbl-cell" font-weight="600">FlashDecoding (16 vs 1 split)</text>
+  <text x="190" y="222" text-anchor="end" class="code-muted">0.271→0.023ms</text>
+  <rect x="198" y="203" width="129.1" height="19" fill="url(#hatch-indigo)" stroke="#4A3F78" stroke-width="1.05"/>
+  <text x="333.1" y="216" class="code-sm" font-weight="700" fill="#4A3F78">12.08×</text>
+  <text x="190" y="248" text-anchor="end" class="tbl-cell" font-weight="600">Fused Online Cross-Entropy</text>
+  <text x="190" y="259" text-anchor="end" class="code-muted">0.813→0.172ms</text>
+  <rect x="198" y="240" width="80.4" height="19" fill="#EFF6F1" stroke="#2E6B4E" stroke-width="1.05"/>
+  <text x="284.4" y="253" class="code-sm" font-weight="700" fill="#2E6B4E">4.72×</text>
+  <text x="190" y="285" text-anchor="end" class="tbl-cell" font-weight="600">Fused SwiGLU Fwd (Vec8)</text>
+  <text x="190" y="296" text-anchor="end" class="code-muted">0.049→0.022ms</text>
+  <rect x="198" y="277" width="42.9" height="19" fill="url(#hatch-ochre)" stroke="#8C6516" stroke-width="1.05"/>
+  <text x="246.9" y="290" class="code-sm" font-weight="700" fill="#8C6516">2.29×</text>
+  <text x="568" y="28" class="panel-lbl">(b) Effective Memory Bandwidth (L2-Hot vs. Cold-DRAM)</text>
+  <line x1="734.0" y1="314" x2="734.0" y2="318" stroke="#111827" stroke-width="1.0"/>
+  <text x="734.0" y="329" text-anchor="middle" class="tick">0</text>
+  <line x1="804.6" y1="44" x2="804.6" y2="314" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="804.6" y1="314" x2="804.6" y2="318" stroke="#111827" stroke-width="1.0"/>
+  <text x="804.6" y="329" text-anchor="middle" class="tick">1,500</text>
+  <line x1="875.2" y1="44" x2="875.2" y2="314" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="875.2" y1="314" x2="875.2" y2="318" stroke="#111827" stroke-width="1.0"/>
+  <text x="875.2" y="329" text-anchor="middle" class="tick">3,000</text>
+  <line x1="945.8" y1="44" x2="945.8" y2="314" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="945.8" y1="314" x2="945.8" y2="318" stroke="#111827" stroke-width="1.0"/>
+  <text x="945.8" y="329" text-anchor="middle" class="tick">4,500</text>
+  <line x1="1016.5" y1="44" x2="1016.5" y2="314" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="1016.5" y1="314" x2="1016.5" y2="318" stroke="#111827" stroke-width="1.0"/>
+  <text x="1016.5" y="329" text-anchor="middle" class="tick">6,000</text>
+  <line x1="734" y1="44" x2="734" y2="314" stroke="#111827" stroke-width="1.1"/>
+  <line x1="734" y1="314" x2="1040" y2="314" stroke="#111827" stroke-width="1.1"/>
+  <text x="887.0" y="344" text-anchor="middle" class="axis-lbl">Effective Memory Bandwidth (GB/s · Blackwell 128 MiB L2)</text>
+  <line x1="818.4" y1="44" x2="818.4" y2="314" stroke="#A63A24" stroke-width="1.25" stroke-dasharray="4,2.5"/>
+  <text x="822.4" y="54" class="code-sm c-brick" font-weight="700">~1.79 TB/s GDDR7</text>
+  <text x="726" y="68" text-anchor="end" class="tbl-cell" font-weight="600">SwiGLU Fwd (Vec8)</text>
+  <text x="726" y="79" text-anchor="end" class="code-muted">L2-Hot</text>
+  <rect x="734" y="60" width="288.6" height="18" fill="url(#hatch-blue)" stroke="#1F4E79" stroke-width="1.05"/>
+  <text x="1028.6" y="73" class="code-sm" font-weight="700" fill="#1F4E79" paint-order="stroke" stroke="#FFFFFF" stroke-width="3">6,129.4</text>
+  <text x="726" y="104" text-anchor="end" class="tbl-cell" font-weight="600">Res+RMSNorm (Vec8)</text>
+  <text x="726" y="115" text-anchor="end" class="code-muted">L2-Hot</text>
+  <rect x="734" y="96" width="261.9" height="18" fill="url(#hatch-blue)" stroke="#1F4E79" stroke-width="1.05"/>
+  <text x="1001.9" y="109" class="code-sm" font-weight="700" fill="#1F4E79" paint-order="stroke" stroke="#FFFFFF" stroke-width="3">5,563.9</text>
+  <text x="726" y="140" text-anchor="end" class="tbl-cell" font-weight="600">LMHead GEMV (M=1)</text>
+  <text x="726" y="151" text-anchor="end" class="code-muted">L2-Hot</text>
+  <rect x="734" y="132" width="259.2" height="18" fill="#EEF4FA" stroke="#1F4E79" stroke-width="1.05"/>
+  <text x="999.2" y="145" class="code-sm" font-weight="700" fill="#1F4E79" paint-order="stroke" stroke="#FFFFFF" stroke-width="3">5,506.0</text>
+  <text x="726" y="176" text-anchor="end" class="tbl-cell" font-weight="600">Fused RoPE Fwd</text>
+  <text x="726" y="187" text-anchor="end" class="code-muted">L2-Hot</text>
+  <rect x="734" y="168" width="140.6" height="18" fill="url(#hatch-indigo)" stroke="#4A3F78" stroke-width="1.05"/>
+  <text x="880.6" y="181" class="code-sm" font-weight="700" fill="#4A3F78" paint-order="stroke" stroke="#FFFFFF" stroke-width="3">2,987.1</text>
+  <text x="726" y="212" text-anchor="end" class="tbl-cell" font-weight="600">SwiGLU Bwd (Vec8)</text>
+  <text x="726" y="223" text-anchor="end" class="code-muted">Mixed</text>
+  <rect x="734" y="204" width="88.8" height="18" fill="url(#hatch-ochre)" stroke="#8C6516" stroke-width="1.05"/>
+  <text x="828.8" y="217" class="code-sm" font-weight="700" fill="#8C6516" paint-order="stroke" stroke="#FFFFFF" stroke-width="3">1,885.5</text>
+  <text x="726" y="248" text-anchor="end" class="tbl-cell" font-weight="600">Fused AdamW (16M p)</text>
+  <text x="726" y="259" text-anchor="end" class="code-muted">DRAM (~89%)</text>
+  <rect x="734" y="240" width="75.0" height="18" fill="url(#hatch-pine)" stroke="#2E6B4E" stroke-width="1.05"/>
+  <text x="815.0" y="253" class="code-sm" font-weight="700" fill="#2E6B4E" paint-order="stroke" stroke="#FFFFFF" stroke-width="3">1,592.3</text>
+  <text x="726" y="284" text-anchor="end" class="tbl-cell" font-weight="600">Online CrossEntropy</text>
+  <text x="726" y="295" text-anchor="end" class="code-muted">DRAM (0 tmp)</text>
+  <rect x="734" y="276" width="73.4" height="18" fill="#EFF6F1" stroke="#2E6B4E" stroke-width="1.05"/>
+  <text x="813.4" y="289" class="code-sm" font-weight="700" fill="#2E6B4E" paint-order="stroke" stroke="#FFFFFF" stroke-width="3">1,559.6</text>
+  <line x1="24" y1="364" x2="1116" y2="364" stroke="#E5E7EB" stroke-width="1"/>
+  <text x="24" y="388" class="panel-lbl">(c) Tensor Core Compute: WMMA GEMM, FlashAttention-2 v1 → v2 &amp; ptxas Audit</text>
+  <line x1="60" y1="554.0" x2="64" y2="554.0" stroke="#111827" stroke-width="1.0"/>
+  <text x="57" y="557.0" text-anchor="end" class="tick">0</text>
+  <line x1="64" y1="509.6" x2="288" y2="509.6" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="60" y1="509.6" x2="64" y2="509.6" stroke="#111827" stroke-width="1.0"/>
+  <text x="57" y="512.6" text-anchor="end" class="tick">100</text>
+  <line x1="64" y1="465.2" x2="288" y2="465.2" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="60" y1="465.2" x2="64" y2="465.2" stroke="#111827" stroke-width="1.0"/>
+  <text x="57" y="468.2" text-anchor="end" class="tick">200</text>
+  <line x1="64" y1="420.9" x2="288" y2="420.9" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="60" y1="420.9" x2="64" y2="420.9" stroke="#111827" stroke-width="1.0"/>
+  <text x="57" y="423.9" text-anchor="end" class="tick">300</text>
+  <line x1="64" y1="412" x2="64" y2="554" stroke="#111827" stroke-width="1.1"/>
+  <line x1="64" y1="554" x2="288" y2="554" stroke="#111827" stroke-width="1.1"/>
+  <text x="29" y="483.0" text-anchor="middle" transform="rotate(-90 29 483.0)" class="axis-lbl">TFLOPS (BF16 GEMM)</text>
+  <rect x="82" y="551.0" width="46" height="3.0" fill="url(#hatch-gray)" stroke="#6B7280" stroke-width="1.1"/>
+  <text x="105.0" y="546.0" text-anchor="middle" class="code-sm" font-weight="700" fill="#6B7280">1.7</text>
+  <text x="105.0" y="568" text-anchor="middle" class="tbl-cell" font-weight="600">Naive SIMT</text>
+  <text x="105.0" y="579" text-anchor="middle" class="code-muted">11.32 ms</text>
+  <rect x="152" y="467.0" width="46" height="87.0" fill="url(#hatch-brick)" stroke="#A63A24" stroke-width="1.1"/>
+  <text x="175.0" y="462.0" text-anchor="middle" class="code-sm" font-weight="700" fill="#A63A24">196.0</text>
+  <text x="175.0" y="568" text-anchor="middle" class="tbl-cell" font-weight="600">Hand WMMA</text>
+  <text x="175.0" y="579" text-anchor="middle" class="code-muted">0.101 ms</text>
+  <rect x="222" y="424.8" width="46" height="129.2" fill="url(#hatch-blue)" stroke="#1F4E79" stroke-width="1.1"/>
+  <text x="245.0" y="419.8" text-anchor="middle" class="code-sm" font-weight="700" fill="#1F4E79">291.2</text>
+  <text x="245.0" y="568" text-anchor="middle" class="tbl-cell" font-weight="600">cuBLASLt</text>
+  <text x="245.0" y="579" text-anchor="middle" class="code-muted">0.068 ms</text>
+  <text x="324" y="422" class="box-title">FlashAttn-2 Bwd (B=4, T=2048, GQA 14:2)</text>
+  <text x="324" y="442" class="tbl-cell" font-weight="600">v1 (Exclusive Idle GPU)</text>
+  <text x="640" y="442" text-anchor="end" class="code-sm" font-weight="700" fill="#6B7280">3.86 ms (19.46 TFLOPS)</text>
+  <rect x="324" y="448" width="316" height="18" fill="#F9FAFB" stroke="#E5E7EB" stroke-width="0.8"/>
+  <rect x="324" y="448" width="290.6" height="18" fill="url(#hatch-gray)" stroke="#6B7280" stroke-width="1.05"/>
+  <text x="324" y="494" class="tbl-cell" font-weight="600">v2 (100% Contended · 4-Warp)</text>
+  <text x="640" y="494" text-anchor="end" class="code-sm" font-weight="700" fill="#A63A24">2.63 ms (28.53 TFLOPS)</text>
+  <rect x="324" y="500" width="316" height="18" fill="#F9FAFB" stroke="#E5E7EB" stroke-width="0.8"/>
+  <rect x="324" y="500" width="198.2" height="18" fill="url(#hatch-brick)" stroke="#A63A24" stroke-width="1.05"/>
+  <text x="324" y="544" class="code-sm c-brick" font-weight="700">→ 1.47× faster backward even under 100% training contention</text>
+  <text x="324" y="558" class="code-muted">125M (B=8, T=2048) Bwd: 7.62 ms idle (v1) → 4.43 ms contended (v2)</text>
+  <line x1="24" y1="602" x2="640" y2="602" stroke="#111827" stroke-width="1.4"/>
+  <text x="26" y="616" text-anchor="start" class="tbl-hdr">FlashAttention-2 v2 Kernel (nvcc --ptxas-options=-v, sm_120a)</text>
+  <text x="360" y="616" text-anchor="end" class="tbl-hdr">Tile / Warps</text>
+  <text x="430" y="616" text-anchor="end" class="tbl-hdr">Regs</text>
+  <text x="518" y="616" text-anchor="end" class="tbl-hdr">Static Smem</text>
+  <text x="574" y="616" text-anchor="end" class="tbl-hdr">Spill</text>
+  <text x="638" y="616" text-anchor="end" class="tbl-hdr">Occ.</text>
+  <line x1="24" y1="622" x2="640" y2="622" stroke="#111827" stroke-width="0.8"/>
+  <text x="26" y="638" class="code-sm">flash_attn_fwd_wmma64_bc64_kernel</text>
+  <text x="360" y="638" text-anchor="end" class="tbl-num">64×64 / 4W</text>
+  <text x="430" y="638" text-anchor="end" class="tbl-num">128</text>
+  <text x="518" y="638" text-anchor="end" class="tbl-num">44,032 B</text>
+  <text x="574" y="638" text-anchor="end" class="tbl-num c-pine" font-weight="700">0 B</text>
+  <text x="638" y="638" text-anchor="end" class="tbl-num c-blue">2 blk/SM</text>
+  <text x="26" y="659" class="code-sm">flash_attn_bwd_dq_wmma64_reg_kernel</text>
+  <text x="360" y="659" text-anchor="end" class="tbl-num">64×32 / 4W</text>
+  <text x="430" y="659" text-anchor="end" class="tbl-num">127</text>
+  <text x="518" y="659" text-anchor="end" class="tbl-num">33,280 B</text>
+  <text x="574" y="659" text-anchor="end" class="tbl-num c-pine" font-weight="700">0 B</text>
+  <text x="638" y="659" text-anchor="end" class="tbl-num c-blue">3 blk/SM</text>
+  <text x="26" y="680" class="code-sm">flash_attn_bwd_dkdv_wmma64_reg_kernel</text>
+  <text x="360" y="680" text-anchor="end" class="tbl-num">32×64 / 4W</text>
+  <text x="430" y="680" text-anchor="end" class="tbl-num">166</text>
+  <text x="518" y="680" text-anchor="end" class="tbl-num">47,616 B</text>
+  <text x="574" y="680" text-anchor="end" class="tbl-num c-pine" font-weight="700">0 B</text>
+  <text x="638" y="680" text-anchor="end" class="tbl-num c-blue">0 atomic</text>
+  <line x1="24" y1="698" x2="640" y2="698" stroke="#111827" stroke-width="1.4"/>
+  <text x="668" y="388" class="panel-lbl">(d) Cold-DRAM Decode GEMV (64L · 294 MiB &gt; 128 MiB L2)</text>
+  <line x1="800.0" y1="542" x2="800.0" y2="546" stroke="#111827" stroke-width="1.0"/>
+  <text x="800.0" y="557" text-anchor="middle" class="tick">0.0</text>
+  <line x1="882.0" y1="412" x2="882.0" y2="542" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="882.0" y1="542" x2="882.0" y2="546" stroke="#111827" stroke-width="1.0"/>
+  <text x="882.0" y="557" text-anchor="middle" class="tick">0.1</text>
+  <line x1="964.0" y1="412" x2="964.0" y2="542" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="964.0" y1="542" x2="964.0" y2="546" stroke="#111827" stroke-width="1.0"/>
+  <text x="964.0" y="557" text-anchor="middle" class="tick">0.2</text>
+  <line x1="1046.0" y1="412" x2="1046.0" y2="542" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="1046.0" y1="542" x2="1046.0" y2="546" stroke="#111827" stroke-width="1.0"/>
+  <text x="1046.0" y="557" text-anchor="middle" class="tick">0.3</text>
+  <line x1="800" y1="412" x2="800" y2="542" stroke="#111827" stroke-width="1.1"/>
+  <line x1="800" y1="542" x2="1046" y2="542" stroke="#111827" stroke-width="1.1"/>
+  <text x="923.0" y="572" text-anchor="middle" class="axis-lbl">Latency per 64-Layer Sweep (ms, lower is faster)</text>
+  <text x="792" y="438" text-anchor="end" class="tbl-cell" font-weight="600">BF16 (Vec8)</text>
+  <rect x="800" y="425" width="225.9" height="21" fill="url(#hatch-blue)" stroke="#1F4E79" stroke-width="1.05"/>
+  <text x="1031.9" y="438.5" class="code-sm" font-weight="700" fill="#1F4E79">0.2755 ms (1.00×)</text>
+  <text x="792" y="478" text-anchor="end" class="tbl-cell" font-weight="600">INT8 Per-Ch</text>
+  <rect x="800" y="465" width="170.6" height="21" fill="url(#hatch-indigo)" stroke="#4A3F78" stroke-width="1.05"/>
+  <text x="976.6" y="478.5" class="code-sm" font-weight="700" fill="#4A3F78">0.2080 ms (1.32×)</text>
+  <text x="792" y="518" text-anchor="end" class="tbl-cell" font-weight="600">W4A16 Grp-128</text>
+  <rect x="800" y="505" width="130.3" height="21" fill="url(#hatch-pine)" stroke="#2E6B4E" stroke-width="1.05"/>
+  <text x="936.3" y="518.5" class="code-sm" font-weight="700" fill="#2E6B4E">0.1589 ms (1.73×)</text>
+  <rect x="668" y="592" width="448" height="106" rx="1.5" fill="#F7F8FA" stroke="#D0D7DE" stroke-width="0.95"/>
+  <text x="680" y="610" class="box-title">L2-Hot LMHead (M=1, N=32768, K=896) &amp; Verification Gates</text>
+  <text x="680" y="627" class="code-sm">• cuBLASLt BF16 : 0.0123 ms   →   Hand BF16 : 0.0107 ms (1.15×)</text>
+  <text x="680" y="642" class="code-sm">• Hand INT8     : 0.0095 ms (1.29×) · Hand W4A16 : 0.0099 ms (1.24×)</text>
+  <text x="680" y="659" class="code-sm c-pine" font-weight="700">• Accuracy      : 97/97 FP64 &amp; finite-diff gradcheck PASS (cos ≥ 0.999996)</text>
+  <text x="680" y="674" class="code-sm c-pine" font-weight="700">• Sanitizers    : memcheck=0 err · racecheck=0 hazards · initcheck=0 err</text>
+  <text x="680" y="689" class="code-muted">• Multi-Arch    : ARCH_ALL=1 (sm_80/86/89/90/120 + PTX), 0 warnings</text>
+  <line x1="24" y1="730" x2="1116" y2="730" stroke="#D0D7DE" stroke-width="0.9"/>
+  <text x="24" y="749" class="caption"><tspan class="cap-bold">Figure 5: Blackwell CUDA Kernel Speedups, Memory Bandwidth, Compute Throughput, and Quantized Decode Latency.</tspan> Measured on RTX PRO 6000</text>
+  <text x="24" y="765" class="caption">Blackwell (sm_120/sm_120a, CUDA 13.2.51, 188 SMs, 128 MiB L2) at Flint-320M shapes via CUDA Events and nvcc --ptxas-options=-v (non-root host restricts ncu via</text>
+  <text x="24" y="780" class="caption">ERR_NVGPUCTRPERM). *FlashAttn-2 v2 measured under concurrent 100% GPU load (idle v1 T=1024 speedup: 14.30×). All 12 kernel files pass triple compute-sanitizer with 0 errors.</text>
+</svg>

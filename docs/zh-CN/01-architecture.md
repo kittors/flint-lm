@@ -231,20 +231,20 @@ if (!allow_high_vram_override()) {
 2. NVML 实报 `self_vram_bytes + requested_bytes` ≤ `effective_max_vram_bytes_`；
 3. 宿主机剩余显存 `free_vram_bytes` ≥ `requested_bytes + min_system_free_bytes_`（默认至少为邻近线上服务留出 `4,096 MiB` 缓冲）。
 
-此外，训练主循环每完成一个优化器步，都会调用 `yield_if_needed()` 动态感知同卡其他进程的繁忙度并按需礼让休眠：
+此外，训练主循环每完成一个优化器步，都会调用 `yield_if_needed()` 通过 `nvmlDeviceGetProcessUtilization`（commit `bd6b4e0`）按 PID 精确拆分 `self_sm_util_pct` 与 `other_sm_util_pct`（仅当驱动不支持进程级采样时回退整卡 `gpu_util_pct`）。这一升级源于 `kzhy` 首轮实训中抓出的真实工程暗坑：训练刚结束一步立刻读整卡 `gpu_util_pct` 会把自己刚跑完的 100% 算力误判为线上流量，白白休眠 `600 ms` 损耗约 25% 吞吐；按 PID 剥离后，线上闲时全速狂飙，一旦 `other_sm_util_pct >= yield_other_util_pct` 或 `free_vram < min_system_free_mb` 则立即分级礼让：
 
 ```mermaid
 flowchart TD
-    S["优化器步结束: 调用 yield_if_needed()"] --> Q["查询 NVML 实时快照 (other_procs, gpu_util, free_vram)"]
+    S["优化器步结束: 调用 yield_if_needed()"] --> Q["查询 NVML 进程级快照 (other_sm_util_pct, free_vram)"]
     Q --> C1{"剩余显存 free_vram < min_system_free_mb?"}
     C1 -- "是 (低余量警报)" --> Y1["休眠 min(max_yield, max(4x base, 1000ms))"]
-    C1 -- "否" --> C2{"other_procs > 0 且 gpu_util >= 85%?"}
+    C1 -- "否" --> C2{"other_procs > 0 且 other_sm_util >= 85%?"}
     C2 -- "是 (高竞争)" --> Y2["休眠 min(max_yield, 3x base)"]
-    C2 -- "否" --> C3{"other_procs > 0 且 gpu_util >= 70%?"}
+    C2 -- "否" --> C3{"other_procs > 0 且 other_sm_util >= 70%?"}
     C3 -- "是 (中竞争)" --> Y3["休眠 min(max_yield, 2x base)"]
-    C3 -- "否" --> C4{"other_procs > 0 且 gpu_util >= yield_other_util_pct?"}
+    C3 -- "否" --> C4{"other_procs > 0 且 other_sm_util >= yield_other_util_pct?"}
     C4 -- "是 (轻竞争)" --> Y4["休眠基础时长 yield_sleep_ms (200ms)"]
-    C4 -- "否 (空闲或独占)" --> N["返回 0ms — 零停顿全速继续"]
+    C4 -- "否 (邻近进程空闲)" --> N["返回 0ms — 零停顿全速继续"]
 ```
 
 ---
@@ -324,4 +324,4 @@ Paged KV Cache (1024 blocks x 16 tok): 256.00 MiB (16.00 KiB/tok)
 
 ---
 
-**下一章预告**：*第 02 章 — 24 核纯 C++20 数据清洗、去重与语料配比（将在 Milestone 1 实测日志验证后同步发布）。*
+**下一章**：[第 02 章 — 24 核纯 C++20 数据清洗、去重与语料配比 →](02-data-pipeline.md)

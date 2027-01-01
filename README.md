@@ -1,228 +1,256 @@
 <div align="center">
 
-# 🔥 FlintLM
+<br/>
 
-**A 100% Pure C++20 & Native CUDA C++ Full-Lifecycle Large Language Model — From Raw Text to Quantized Inference Server**
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/flintlm-logo-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/flintlm-logo-light.svg">
+  <img alt="FlintLM — Pure C++20 and CUDA Full-Lifecycle LLM" src="docs/assets/flintlm-logo-light.svg" width="320">
+</picture>
 
-*Zero Python · Zero PyTorch · Zero Runtime Frameworks · Hard ≤ 15 GiB VRAM Safety Budget*
+<br/><br/>
 
-[![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?style=flat-square&logo=cplusplus&logoColor=white)](Makefile)
-[![CUDA](https://img.shields.io/badge/CUDA-sm__80%20%E2%86%92%20sm__120a-76B900?style=flat-square&logo=nvidia&logoColor=white)](Makefile)
-[![Zero Python](https://img.shields.io/badge/Python%20Runtime-0%25-D9480F?style=flat-square)](docs/en/01-architecture.md)
-[![VRAM Cap](https://img.shields.io/badge/Static%20VRAM-%E2%89%A4%2015%20GiB-047857?style=flat-square)](configs/vram_16g.conf)
-[![License](https://img.shields.io/badge/License-Apache--2.0-1D4ED8?style=flat-square)](LICENSE)
+**End-to-End Bilingual Large Language Model in Pure C++20 & Native CUDA C++**
+<br/>
+<sub>Zero Python · Zero PyTorch · Zero ML Runtimes · Deterministic ≤ 15 GiB Static VRAM</sub>
 
-**English** | [**简体中文**](README.zh-CN.md)
+<br/>
+
+[![C++20](https://img.shields.io/badge/C%2B%2B-20-1F4E79?style=flat-square&labelColor=1F2937)](Makefile)
+[![CUDA](https://img.shields.io/badge/CUDA-sm__80%20%E2%86%92%20sm__120a-2E6B4E?style=flat-square&labelColor=1F2937)](Makefile)
+[![Python Runtime](https://img.shields.io/badge/Python%20Runtime-0%25-A63A24?style=flat-square&labelColor=1F2937)](docs/en/01-architecture.md)
+[![VRAM Cap](https://img.shields.io/badge/Static%20VRAM-%E2%89%A4%2015%20GiB-374151?style=flat-square&labelColor=1F2937)](configs/vram_16g.conf)
+[![License](https://img.shields.io/badge/License-Apache--2.0-1F4E79?style=flat-square&labelColor=1F2937)](LICENSE)
+
+<br/>
+
+**English** · [**简体中文**](README.zh-CN.md)
+&nbsp;&nbsp;|&nbsp;&nbsp;
+[Architecture](#system-architecture) · [Models & VRAM](#model-family--static-vram-engineering) · [Benchmarks](#verified-benchmarks) · [Quickstart](#quickstart) · [Manual](#bilingual-engineering-manual) · [Citation](#citation)
 
 </div>
 
 ---
 
-**FlintLM** (`kittors/flint-lm`) is an open, fully reproducible engineering blueprint that builds a modern bilingual (English / Chinese) large language model from raw text to a streaming OpenAI-compatible inference server using **nothing but pure C++20 and native CUDA C++**.
+**FlintLM** (`kittors/flint-lm`) is an open, fully auditable, single-binary systems blueprint that implements the **complete 7-stage lifecycle** of a modern bilingual (English / Chinese) language model — from raw Parquet/JSONL corpus curation and byte-level BPE training, through hand-tuned Blackwell/multi-architecture CUDA kernels, BF16 pretraining, ChatML SFT & DPO alignment, to BF16/INT8/W4A16 quantization, Paged KV Cache + CUDA Graph SSE serving, and peer-scale benchmarking — using **100% pure C++20 and native CUDA C++**.
 
-Every stage of the modern LLM lifecycle — multi-core corpus cleaning & deduplication, byte-level BPE tokenizer training, hand-tuned Blackwell / multi-architecture CUDA kernels, BF16 mixed-precision pretraining with activation checkpointing, ChatML SFT & DPO alignment, INT8/W4A16 quantization, Paged KV Cache + CUDA Graph inference, and apples-to-apples peer benchmarking — is implemented transparently in this repository, paired with complete bilingual documentation so anyone with an NVIDIA GPU (8 GB to 96 GB) can study and reproduce every single result.
+### Key Verified Highlights
 
-<p align="center">
-  <img src="docs/assets/lifecycle_overview.svg" alt="FlintLM 7-Stage Pure C++20/CUDA Full-Lifecycle Architecture" width="100%"/>
-</p>
+| Runtime & Purity | Blackwell Kernel Peak (`sm_120a`) | Pure C++20 Data & 32K BPE | Safety & Correctness Gate |
+| :--- | :--- | :--- | :--- |
+| **0% Python / PyTorch**<br/>Single `flint` binary (`g++`, `nvcc`, `cublasLt`) | **291.17 TFLOPS** BF16 GEMM (`cuBLASLt`)<br/>**196.04 TFLOPS** hand `cp.async` WMMA (**112×**) | **4.45B** packed pretrain + anneal tokens<br/>**411.26 MB/s** EN BPE · `18.97s` vocab train | **97 / 97** FP64 & gradcheck PASS<br/>**0 errors** across `mem/race/initcheck` · **≤ 15 GiB** |
+
+> **Milestone Log:**
+> - **M0 (Verified):** Multi-arch C++20/CUDA build, binary contracts (`.fbin`/`.ftok`/`.flint`/`.fckpt`), and per-PID NVML safety guard.
+> - **M1 (Verified):** 24-core pure C++20 cleaner/deduper/13-gram decontaminator (`3.14M → 3.01M` docs) and 32K Byte-Level BPE (`72/72` tests).
+> - **M2 (Verified):** Full forward/backward CUDA kernel suite (`FlashAttention-2 v2`, chunked online CE, W4A16/INT8 GEMV, Fused AdamW).
+> - **M3–M5 (In Progress):** `Flint-125M` & `Flint-320M` pretraining, SFT/DPO alignment, CUDA Graph serving, and peer-model benchmarks on `kzhy`.
 
 ---
 
-## Why FlintLM?
+## System Architecture
 
-| Pillar | Engineering Decision | Why It Matters |
+<p align="center">
+  <img src="docs/assets/lifecycle_overview.svg" alt="Figure 1: FlintLM 7-Stage Pure C++20/CUDA Full-Lifecycle Architecture" width="100%"/>
+  <br/>
+  <sub><em>Figure 1: End-to-end pure C++20/CUDA lifecycle of FlintLM. Every handoff uses fixed, zero-copy binary schemas documented in <code>include/flint/format.hpp</code>.</em></sub>
+</p>
+
+| Design Pillar | Engineering Implementation | Practical Impact |
 | :--- | :--- | :--- |
-| **100% Pure C++20 / CUDA** | Zero Python, zero PyTorch, zero external ML runtimes. Only `g++`, `nvcc`, `cudart`, and `cublasLt`. | Eliminates framework black boxes and Python dispatch overhead; every byte and kernel launch is inspectable. |
-| **Complete 7-Stage Lifecycle** | Data → BPE → Kernels → Pretrain → SFT/DPO → Quant/Serve → Benchmarks under one unified CLI (`flint`). | Not a toy forward-pass demo — a full end-to-end pipeline producing real aligned, quantized, deployable models. |
-| **Modern Deep-Narrow Design** | Pre-RMSNorm + Per-Head QK-Norm + NeoX RoPE + GQA + SwiGLU + Tied Embeddings (`Flint-125M` & `Flint-320M`). | Maximizes reasoning depth per parameter while shrinking KV cache by up to **7×** (`32 MiB` @ 2K ctx on 320M). |
-| **Deterministic ≤ 15 GiB VRAM** | Static `MemoryArena`, activation checkpointing, chunked online cross-entropy, and dynamic NVML safety guard. | Safe to train on shared production GPUs (hard 15 GiB cap + automatic co-tenancy yield) and 16 GB consumer cards. |
-| **Multi-Arch CUDA Native** | Auto-detects `sm_80 / sm_86 / sm_89 / sm_90 / sm_120`, with `ARCH=sm_120a` Blackwell tuning and `ARCH_ALL=1`. | Tuned on RTX PRO 6000 Blackwell (`sm_120a`, CUDA 13.2) while compiling cleanly on Ampere / Ada / Hopper GPUs. |
-| **Evidence-First Open Docs** | Every chart, loss curve, `ncu` roofline, and benchmark score comes strictly from verified execution logs. | Zero fabricated metrics; every stage includes exact one-command reproduction steps and troubleshooting notes. |
+| **Zero-Framework Runtime** | Pure C++20 + native CUDA C++; no Python, PyTorch, or third-party inference runtime. | Eliminates framework black boxes and host dispatch overhead; every byte and kernel is auditable. |
+| **End-to-End Unified CLI** | Single native executable (`./build/flint`) covering `data`, `tokenizer`, `train`, `sft`, `dpo`, `quantize`, `serve`, `eval`. | Reproducible from raw public datasets to streaming OpenAI-compatible HTTP serving. |
+| **Deep-Narrow Decoder** | Pre-RMSNorm + Per-Head QK-Norm + NeoX RoPE + GQA + SwiGLU + Tied Embeddings (`125M` / `320M`). | Maximizes depth per parameter (MobileLLM/SmolLM2 scaling) and cuts 2K KV cache 7× to **32 MiB**. |
+| **Deterministic ≤ 15 GiB VRAM** | Contiguous `MemoryArena`, activation checkpointing, chunked online cross-entropy, and per-PID NVML throttling. | Safe on shared production hosts (hard 15 GiB ceiling + polite yield) and accessible on 8–16 GB GPUs. |
+| **Multi-Arch CUDA Native** | Auto-detects `sm_80 / sm_86 / sm_89 / sm_90 / sm_120`; supports `ARCH=sm_120a` and `ARCH_ALL=1`. | Tuned on RTX PRO 6000 Blackwell (`CUDA 13.2.51`) while compiling cleanly across Ampere, Ada, and Hopper. |
+| **Zero-Fabrication Evidence** | All tables and plots strictly backfilled from hardware logs, `compute-sanitizer`, and `ncu` profiles. | Complete transparency; every chapter pairs analytical derivations with exact one-command reproduction. |
 
 ---
 
-## Model Family: Flint-125M & Flint-320M
+## Model Family & Static VRAM Engineering
 
-FlintLM ships two tightly aligned configurations: **Flint-125M** (rapid end-to-end verification & 8 GB GPU friendly) and **Flint-320M** (deep-narrow 32-layer flagship model inspired by MobileLLM / SmolLM2 depth scaling).
-
-<p align="center">
-  <img src="docs/assets/model_architecture.svg" alt="FlintLM Deep-Narrow Transformer Architecture" width="100%"/>
-</p>
-
-| Parameter | Flint-125M (`configs/flint_125m.conf`) | Flint-320M (`configs/flint_320m.conf`) |
-| :--- | :---: | :---: |
-| **Architecture** | Pre-RMSNorm · QK-Norm · NeoX RoPE · GQA · SwiGLU | Pre-RMSNorm · QK-Norm · NeoX RoPE · GQA · SwiGLU |
-| **Vocabulary (`vocab_size`)** | `32,768` (Byte-Level BPE, 8 fixed ChatML IDs) | `32,768` (Byte-Level BPE, 8 fixed ChatML IDs) |
-| **Hidden Size (`d_model`)** | `768` | `896` |
-| **Layers (`n_layers`)** | `16` | `32` *(Deep-Narrow, aspect ratio 28)* |
-| **Attention Heads (`n_heads` : `n_kv_heads`)** | `12 : 2` *(GQA 6:1)* | `14 : 2` *(GQA 7:1)* |
-| **Head Dimension (`head_dim`)** | `64` | `64` |
-| **SwiGLU FFN Width (`d_ff`)** | `2,048` | `2,688` |
-| **Max Context (`max_seq_len`)** | `2,048` | `2,048` |
-| **Tied Embedding Params** | `25,165,824` (`25.17M`) | `29,360,128` (`29.36M`) |
-| **Non-Embedding Params** | `97,544,960` (`97.54M`) | `289,993,600` (`289.99M`) |
-| **Exact Total Parameters** | **`122,710,784` (`122.71M`)** | **`319,353,728` (`319.35M`)** |
-| **Static Train States (18 B/param)** | `2.06 GiB` *(BF16 W + FP32 Master/Grad/AdamW)* | `5.35 GiB` *(BF16 W + FP32 Master/Grad/AdamW)* |
-| **BF16 KV Cache @ `T = 2048`** | `16.00 MiB` (`8.00 KiB / tok`) | `32.00 MiB` (`16.00 KiB / tok`) |
-| **Inference Weights (BF16 / INT8 / W4A16)** | `234 MiB` / `~142 MiB` / `~96 MiB` | `609 MiB` / `~334 MiB` / `~199 MiB` |
-
-> Deep architectural derivations, exact byte-level binary protocols (`.fbin`, `.ftok`, `.flint`, `.fckpt`), and `NvmlGuard` code walkthroughs are documented in [**Chapter 01: Architecture & 15 GiB VRAM Engineering**](docs/en/01-architecture.md).
-
----
-
-## Static 15 GiB VRAM Engineering & Multi-GPU Profiles
-
-FlintLM never relies on opaque dynamic allocator growth. Before any CUDA training allocation executes, `NvmlGuard` (`src/common/nvml_guard.cpp`) validates both the process budget ceiling and remaining host GPU headroom. On shared production GPUs (such as our development host RTX PRO 6000 Blackwell 96 GB), FlintLM enforces a strict **15 GiB hard cap (14 GiB default target)** and automatically sleeps briefly between optimizer steps whenever co-located services spike GPU utilization.
+FlintLM defines two configurations sharing identical binary and kernel contracts: **Flint-125M** (fast end-to-end verification & 8 GB GPU reproduction) and **Flint-320M** (32-layer deep-narrow flagship targeting equal-scale comparison with GPT-2 Medium, Gemma-3-270M, and SmolLM2-360M).
 
 <p align="center">
-  <img src="docs/assets/vram_layout_15gb.svg" alt="Static 15 GiB VRAM Budget and Multi-GPU Profiles" width="100%"/>
+  <img src="docs/assets/model_architecture.svg" alt="Figure 2: FlintLM Deep-Narrow Transformer Architecture and Specifications" width="100%"/>
+  <br/>
+  <sub><em>Figure 2: Layer computation graph, contract hyperparameters, and parameter budget breakdown. See <a href="docs/en/01-architecture.md">Chapter 01</a> for derivations and binary schemas.</em></sub>
 </p>
 
-Overlay any VRAM profile after your model configuration file (`flint <cmd> configs/flint_320m.conf configs/vram_16g.conf`):
+| Model | Config | Exact Params | Depth × Width | GQA (`Q:KV`) | `d_ff` | Static Train States (`18 B/p`) | BF16 KV (`T=2048`) | Weights (`BF16 / INT8 / W4A16`) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Flint-125M** | [`flint_125m.conf`](configs/flint_125m.conf) | `122.71M` | `16L × 768` | `12 : 2` (`6:1`) | `2,048` | `2.06 GiB` | `16.0 MiB` | `234 / ~142 / ~96 MiB` |
+| **Flint-320M** | [`flint_320m.conf`](configs/flint_320m.conf) | `319.35M` | `32L × 896` | `14 : 2` (`7:1`) | `2,688` | `5.35 GiB` | `32.0 MiB` | `609 / ~334 / ~199 MiB` |
 
-| Profile File | Target Hardware | Micro-Batch / Accum / Seq | `max_vram_mb` | NVML Yield | Recommended Workload |
+### Static 15 GiB MemoryArena & Multi-GPU Reproducibility
+
+Before any CUDA allocation executes, `NvmlGuard` (`src/common/nvml_guard.cpp`) verifies both process cap and host headroom, refusing allocation before OOM can disturb co-located services. Overlay any hardware preset via `flint <cmd> configs/flint_320m.conf configs/vram_16g.conf`:
+
+<p align="center">
+  <img src="docs/assets/vram_layout_15gb.svg" alt="Figure 3: Static 15 GiB VRAM Arena and Multi-GPU Reproducibility Profiles" width="100%"/>
+  <br/>
+  <sub><em>Figure 3: Production host isolation, analytical MemoryArena footprint inside the 15.0 GiB hard ceiling, and drop-in VRAM presets for 8 GB to 96 GB GPUs.</em></sub>
+</p>
+
+| Profile | Target Hardware | Micro-Batch × Accum × Seq | `max_vram_mb` | NVML Yield | Recommended Scope |
 | :--- | :--- | :---: | :---: | :---: | :--- |
-| [`configs/vram_8g.conf`](configs/vram_8g.conf) | 8 GB GPUs (RTX 3070 / 4060 / Laptop) | `2 × 32 × 1024` | `7,168 MiB` (`7.0 GiB`) | Off | Flint-125M Pretrain/SFT · Flint-320M W4A16 Infer |
-| [`configs/vram_16g.conf`](configs/vram_16g.conf) | 16 GB GPUs & Shared Hosts *(Default)* | `4 × 32 × 2048` | `14,336 MiB` (`14.0 GiB`) | **On** (`≥ 50%`) | Flint-320M Full Pretrain + SFT + DPO |
-| [`configs/vram_24g.conf`](configs/vram_24g.conf) | Dedicated 24 GB+ (RTX 3090 / 4090 / A10G) | `8 × 16 × 2048` | `22,528 MiB` (`22.0 GiB`)¹ | Off | Flint-320M High-Throughput Pretraining |
+| [`vram_8g.conf`](configs/vram_8g.conf) | 8 GB Consumer (RTX 3070 / 4060) | `2 × 32 × 1024` | `7,168 MiB` (`7.0G`) | Off | 125M Train/SFT · 320M W4A16 Infer |
+| [`vram_16g.conf`](configs/vram_16g.conf) | 16 GB & Shared Hosts *(Default)* | `4 × 32 × 2048` | `14,336 MiB` (`14.0G`) | **On** (`≥ 50%`) | 125M & 320M Full Pretrain + SFT + DPO |
+| [`vram_24g.conf`](configs/vram_24g.conf) | Dedicated 24 GB+ (RTX 3090 / 4090) | `8 × 16 × 2048` | `22,528 MiB` (`22.0G`)¹ | Off | 320M High-Throughput Pretraining |
 
-<sub>¹ By default FlintLM clamps any requested budget to `15,360 MiB` (`15 GiB`) to protect shared hosts. On dedicated single-tenant 24 GB+ GPUs, export `FLINT_ALLOW_HIGH_VRAM=1` explicitly to unlock `vram_24g.conf`.</sub>
-
----
-
-## Quickstart & Reproduction
-
-### Prerequisites
-- **Compiler**: `g++` ≥ 11 (C++20 required; verified on `g++ 13.3`)
-- **CUDA Toolkit** *(for GPU builds)*: CUDA 12.x / 13.x (`nvcc`, `cublasLt`, `cudart`; verified on CUDA `13.2.51`, `sm_120a`)
-- **Standard Tools**: `make`, `ar`, `bash`, `curl`, `zstd` / `gzip` *(zero Python packages required)*
-
-### 1. Build FlintLM
-
-```bash
-git clone https://github.com/kittors/flint-lm.git
-cd flint-lm
-
-# Inspect detected toolchain & GPU SM architecture
-make info
-
-# Default build (auto-detects GPU compute capability via nvidia-smi)
-make -j$(nproc)
-
-# Optional overrides:
-make ARCH=sm_120a -j$(nproc)   # Target Blackwell architecture-accelerated features
-make ARCH=sm_89   -j$(nproc)   # Target Ada Lovelace (RTX 4090 / L4) explicitly
-make ARCH=sm_80   -j$(nproc)   # Target Ampere (A100 / RTX 3090 via sm_86)
-make ARCH_ALL=1   -j$(nproc)   # Multi-arch fatbin (sm_80/86/89/90/120 + PTX)
-make CPU_ONLY=1   -j$(nproc)   # Pure C++20 CPU-only build (data / tokenizer / config tools)
-```
-
-### 2. Verify Architecture Contracts & NVML Safety Guard (Milestone 0)
-
-```bash
-# Run full Milestone 0 self-checks (version, 4 config overlays, and 15 GiB guard rejection test)
-make test-m0
-
-# Or inspect individual components directly:
-./build/flint version
-./build/flint check-config configs/flint_320m.conf configs/vram_16g.conf
-./build/flint check-gpu --config configs/vram_16g.conf --simulate-alloc-mb 12288
-```
-
-### 3. End-to-End Lifecycle CLI Overview
-
-FlintLM exposes every lifecycle phase through a single native binary (`./build/flint`):
-
-| Command | Stage | Status |
-| :--- | :--- | :---: |
-| `flint version` / `status` / `check-config` / `check-gpu` | M0: Contracts, config overlays & NVML guard | ✅ Active |
-| `flint data` | M1: 24-core C++20 corpus cleaning, dedup & mixing | 🚧 In Progress |
-| `flint tokenizer` | M1: Byte-Level 32K BPE training (`.ftok`) & `.fbin` packing | 🚧 In Progress |
-| `make tests && make benchmarks` | M2: CUDA kernel FP64/gradcheck, `compute-sanitizer`, `ncu` | 🚧 In Progress |
-| `flint train` | M3/M5: BF16 pretraining + annealing (`Flint-125M` / `320M`) | ⏳ Scheduled |
-| `flint sft` / `flint dpo` | M3/M5: ChatML assistant-mask SFT & Reference-Logprob DPO | ⏳ Scheduled |
-| `flint quantize` / `flint serve` / `flint chat` | M4: BF16/INT8/W4A16 export, CUDA Graph SSE server & CLI | ⏳ Scheduled |
-| `flint eval` / `flint bench` | M4/M5: PPL, HellaSwag, PIQA, ARC-E, JSON & peer benchmarks | ⏳ Scheduled |
+<sub>¹ Requests above `15,360 MiB` (`15 GiB`) are clamped by default to protect shared hosts. Export `FLINT_ALLOW_HIGH_VRAM=1` explicitly on dedicated single-tenant 24 GB+ GPUs.</sub>
 
 ---
 
-## Bilingual Textbook Documentation (7 Chapters)
+## Verified Benchmarks
 
-Every milestone ships synchronized **English** and **Chinese** chapters containing design trade-offs, mathematical derivations, byte-level data structure diagrams, annotated C++/CUDA walkthroughs, exact reproduction commands, and troubleshooting checklists.
+> **Strict Zero-Fabrication Policy:** Every number below is taken verbatim from hardware execution logs, `compute-sanitizer`, and `ncu` runs. Pending stages remain explicitly marked until verified on hardware.
 
-| # | Chapter | English | 简体中文 | Visuals & Artifacts | Status |
-| :-: | :--- | :--- | :--- | :--- | :---: |
-| **01** | **Architecture, Binary Formats & 15 GiB VRAM Engineering** | [01-architecture.md](docs/en/01-architecture.md) | [01-architecture.md](docs/zh-CN/01-architecture.md) | `lifecycle_overview.svg`, `model_architecture.svg`, `vram_layout_15gb.svg` | ✅ Ready |
-| **02** | **24-Core Pure C++20 Data Cleaning, Dedup & Mixing** | `docs/en/02-data-pipeline.md` | `docs/zh-CN/02-data-pipeline.md` | Cleaning funnel & corpus mix chart | 🚧 Pending M1 logs |
-| **03** | **Byte-Level 32K BPE Tokenizer from Scratch** | `docs/en/03-bpe-tokenizer.md` | `docs/zh-CN/03-bpe-tokenizer.md` | EN/ZH compression & throughput chart | 🚧 Pending M1 logs |
-| **04** | **Hand-Tuned Blackwell & Multi-Arch CUDA Kernels** | `docs/en/04-cuda-kernels.md` | `docs/zh-CN/04-cuda-kernels.md` | `ncu` bandwidth & TFLOPS before/after chart | 🚧 Pending M2 captures |
-| **05** | **Pretraining Engine: Mixed Precision & Convergence** | `docs/en/05-pretraining.md` | `docs/zh-CN/05-pretraining.md` | 125M & 320M Loss / PPL / MFU curves | ⏳ Pending M3/M5 runs |
-| **06** | **Post-Training Alignment: ChatML SFT & DPO** | `docs/en/06-sft-and-dpo.md` | `docs/zh-CN/06-sft-and-dpo.md` | SFT/DPO margins & live bilingual samples | ⏳ Pending M3/M5 runs |
-| **07** | **Quantization, CUDA Graph Server & Peer Benchmarks** | `docs/en/07-inference-and-benchmarks.md` | `docs/zh-CN/07-inference-and-benchmarks.md` | TTFT / Decode tok/s & peer leaderboard | ⏳ Pending M4/M5 runs |
+### 1. Pure C++20 Corpus Pipeline & 32K Byte-Level BPE (Intel Ultra 9 285K · 24 Cores)
 
----
+<p align="center">
+  <img src="docs/assets/data_and_bpe_stats.svg" alt="Figure 4: Pure C++20 Corpus Cleaning Funnel and 32K BPE Compression & Throughput" width="100%"/>
+  <br/>
+  <sub><em>Figure 4: Measured corpus deduplication/decontamination funnel and 32K Byte-Level BPE compression ratio &amp; multi-threaded encoding throughput.</em></sub>
+</p>
 
-## Live Experimental Results & Benchmarks
+| Pipeline Stage | Verified Measurement | Details |
+| :--- | :---: | :--- |
+| **Flint-320M Cleaning & Dedup Funnel** | `3,138,503 → 3,005,243 docs` (`95.75%`) | `16.14 GiB → 15,063.44 MiB` · `50,996` PII masked · `943` eval 13-gram decontaminated |
+| **Packed Zero-Copy `.fbin` Shards** | **`3.943B` + `512.34M` tokens** | Plus `634.72M` (125M), `107,300` SFT dialogs, `28,691` DPO pairs, 6 public eval suites |
+| **32K BPE Training (`600.12 MiB` mix)** | **`18.97s` total** (`72/72` unit tests) | `8.08s` pre-tokenize (`77.9 MB/s`) + `10.24s` `32,504` incremental heap merges |
+| **Compression & 24-Core Encode Speed** | **EN `4.149` / ZH `4.188` / Code `2.960` B/tok** | Peak **`411.26 MB/s`** (EN), `389.39 MB/s` (Code), `134.09 MB/s` (ZH), 100% lossless |
 
-> **Strict Zero-Fabrication Policy:** Every number in the tables below will be backfilled exclusively from verified execution logs, TSV training traces, `compute-sanitizer` reports, and `ncu` profiles collected on hardware. No placeholder estimates are presented as measured results.
+### 2. Hand-Tuned Blackwell CUDA Kernels (`RTX PRO 6000 sm_120a`, CUDA 13.2.51)
 
-### Milestone 1–2: Data Pipeline, Tokenizer & CUDA Kernels
-*Pending verified M1 & M2 execution logs (corpus funnel stats, BPE EN/ZH compression ratios, kernel FP64 error bounds, `compute-sanitizer` 0-error audit, and `ncu` GB/s & TFLOPS comparisons).*
+> **Audit Gate:** `97 / 97` FP64 & Finite-Difference GradCheck **PASS** · `compute-sanitizer` **`memcheck` = 0 / `racecheck` = 0 / `initcheck` = 0** · `0` warnings across `ARCH_ALL=1`.
 
-### Milestone 3–5: Training, Alignment, Inference Throughput & Peer Benchmarks
+<p align="center">
+  <img src="docs/assets/kernel_ncu_profile.svg" alt="Figure 5: Blackwell CUDA Kernel Bandwidth, TFLOPS and Speedup Benchmarks" width="100%"/>
+  <br/>
+  <sub><em>Figure 5: Measured kernel latency, speedup over naive baselines, effective HBM/L2 bandwidth, and BF16 Tensor Core throughput on RTX PRO 6000 Blackwell.</em></sub>
+</p>
+
+| Kernel (`Flint-320M` Shape) | Naive Baseline | FlintLM Optimized | Speedup | Measured Bandwidth / Compute |
+| :--- | :---: | :---: | :---: | :--- |
+| **BF16 GEMM (`4096×2688×896`)** | `11.3157 ms` (`1.74 TF`) | Hand `cp.async` WMMA `0.1006 ms` / cuBLASLt **`0.0678 ms`** | **112.4× / 167.0×** | **`196.04 TF`** (67.3% cuBLASLt) / **`291.17 TF`** |
+| **Fused Res + RMSNorm (`8192×896`)** | `0.4741 ms` (`123.9 GB/s`) | Fused Vec8 **`0.0106 ms`** | **44.90×** | **`5,563.9 GB/s`** (L2-Hot) |
+| **Fused Online Cross-Entropy (`N=2048,V=32K`)** | `0.8126 ms` (`+256 MiB`) | Online In-Place **`0.1721 ms`** (`0 MiB` temp) | **4.72×** | **`1,559.6 GB/s`**, `ignore_index=-100` |
+| **FlashAttn-2 v2 Bwd (`B=4,T=2048,14:2`)** | v1 Idle: `3.8625 ms` | v2 4-Warp Reg-Resident **`2.6348 ms`** *(100% load)* | **1.47× vs v1** | **`28.53 TFLOPS`**, `0 B` spill, `0` atomics |
+| **Cold-DRAM 64L Decode GEMV (`294 MiB`)** | BF16 `0.2755 ms` | INT8 `0.2080 ms` / W4A16 **`0.1589 ms`** | **1.32× / 1.73×** | BF16 `1,120.7 GB/s` · FlashDecoding 16-split **12.08×** |
+| **Fused AdamW (`16M params`)** | — | Fused Vec4 **`0.3161 ms`** | — | **`1,592.3 GB/s`** (~89% GDDR7 peak) |
+
+### 3. Training, Alignment, Inference & Peer-Model Leaderboard *(Backfilled on M3–M5 Completion)*
 
 | Model | Params | Precision | Val PPL (EN / ZH) | HellaSwag | PIQA | ARC-E | JSON Valid | Decode tok/s | Peak VRAM |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Flint-125M** | `122.71M` | BF16 / INT8 / W4A16 | *Pending M3* | *Pending* | *Pending* | *Pending* | *Pending* | *Pending M4* | *≤ 14 GiB* |
+| **Flint-125M** | `122.71M` | BF16 / INT8 / W4A16 | *Running M3* | *Pending* | *Pending* | *Pending* | *Pending* | *Pending M4* | *≤ 14 GiB* |
 | **Flint-320M** | `319.35M` | BF16 / INT8 / W4A16 | *Pending M5* | *Pending* | *Pending* | *Pending* | *Pending* | *Pending M5* | *≤ 14 GiB* |
-| *Peer Baselines (GPT-2M / SmolLM2-360M / Gemma-3-270M)* | *270M–360M* | *Same-host fair eval* | *Pending M5* | *Pending* | *Pending* | *Pending* | *Pending* | *Pending M5* | — |
+| *Peers (GPT-2M / SmolLM2-360M / Gemma-3-270M)* | *270M–360M* | *Same-host fair eval* | *Pending M5* | *Pending* | *Pending* | *Pending* | *Pending* | *Pending M5* | — |
 
 ---
 
-## Repository Layout
+## Quickstart
+
+**Prerequisites:** `g++ ≥ 11` (C++20), NVIDIA CUDA Toolkit `12.x / 13.x` (`nvcc`, `cublasLt`, `cudart`), `make`, `curl`, `zstd` — **zero Python packages required**.
+
+```bash
+# 1. Clone and build (auto-detects GPU SM architecture via nvidia-smi)
+git clone https://github.com/kittors/flint-lm.git && cd flint-lm
+make -j$(nproc)
+
+# 2. Verify binary contracts, config overlays, 15 GiB guard & CUDA kernels
+make test-m0
+make tests && make benchmarks
+
+# 3. Inspect CLI & hardware telemetry
+./build/flint version
+./build/flint check-gpu --config configs/vram_16g.conf --simulate-alloc-mb 12288
+```
+
+<details>
+<summary><strong>Build Targets, Multi-Arch Overrides &amp; Full CLI Reference</strong></summary>
+
+```bash
+make info                      # Print detected compiler, CUDA version & target SM
+make ARCH=sm_120a -j$(nproc)   # Blackwell accelerated build (RTX PRO 6000 / B200)
+make ARCH=sm_89   -j$(nproc)   # Ada Lovelace (RTX 4090 / L4)
+make ARCH=sm_80   -j$(nproc)   # Ampere (A100; use sm_86 for RTX 3090)
+make ARCH_ALL=1   -j$(nproc)   # Multi-arch fatbin (sm_80/86/89/90/120 + PTX)
+make CPU_ONLY=1   -j$(nproc)   # Pure C++20 CPU build (data / tokenizer / config tools)
+```
+
+| Subcommand | Lifecycle Stage | Status |
+| :--- | :--- | :---: |
+| `flint version` / `status` / `check-config` / `check-gpu` | M0: Contracts, config overlays & per-PID NVML guard | ✅ Active |
+| `flint data` | M1: 24-core C++20 Parquet/JSONL cleaner, dedup & 13-gram filter | ✅ Active |
+| `flint tokenizer` | M1: Byte-Level 32K BPE training (`.ftok`) & `.fbin` packing | ✅ Active |
+| `make tests && make benchmarks` | M2: CUDA kernel FP64/gradcheck (97/97), triple sanitizer & bench | ✅ Active |
+| `flint train` / `flint sft` / `flint dpo` | M3/M5: BF16 pretraining, annealing, ChatML SFT & DPO | 🚧 Running |
+| `flint quantize` / `flint serve` / `flint chat` | M4: BF16/INT8/W4A16 export, CUDA Graph SSE server & CLI | ✅ Built · Bench pending |
+| `flint eval` / `flint bench` | M4/M5: PPL, HellaSwag, PIQA, ARC-E, JSON & peer benchmarks | ✅ Built · Eval pending |
+
+</details>
+
+<details>
+<summary><strong>Repository Layout</strong></summary>
 
 ```text
 flint-lm/
 ├── Makefile                    # Multi-arch C++20/CUDA build (auto sm_80..120, ARCH_ALL, CPU_ONLY)
 ├── LICENSE                     # Apache-2.0
-├── README.md                   # English documentation entry point
-├── README.zh-CN.md             # Chinese documentation entry point
-├── configs/
-│   ├── flint_125m.conf         # Flint-125M model, pretrain, SFT/DPO & infer defaults
-│   ├── flint_320m.conf         # Flint-320M deep-narrow flagship configuration
-│   ├── vram_8g.conf            # 8 GB consumer GPU overlay (7.0 GiB cap)
-│   ├── vram_16g.conf           # 16 GB & shared-host safe overlay (14.0 GiB cap + NVML yield)
-│   └── vram_24g.conf           # 24 GB dedicated GPU overlay (requires FLINT_ALLOW_HIGH_VRAM=1)
-├── include/flint/
-│   ├── types.hpp               # Scalar/BF16 types, 15 GiB constants, 8 special token IDs, Status
-│   ├── config.hpp              # ModelConfig, Train/Align/Infer/VramGuardConfig, ConfigLoader
-│   ├── format.hpp              # Exact packed binary headers: .fbin, .ftok, .flint, .fckpt
-│   ├── tensor.hpp              # Non-owning TensorView & VramAllocationBreakdown
-│   ├── model.hpp               # LayerWeightViews, LayerGradViews, PagedKVCacheSpec, CLI hooks
-│   ├── nvml_guard.hpp          # Runtime NVML monitor, VRAM gate & step-level polite yield
-│   └── kernels.hpp             # Unified CUDA kernel contract (BSHD, FP32 grads, Graph-safe)
+├── README.md / README.zh-CN.md # Mirrored bilingual entry points
+├── configs/                    # flint_125m.conf, flint_320m.conf, vram_{8g,16g,24g}.conf
+├── include/flint/              # types, config, format, tensor, model, nvml_guard, kernels
 ├── src/
 │   ├── main.cpp                # Unified `flint` CLI router
 │   ├── common/                 # config.cpp, nvml_guard.cpp, cuda_probe.cu
-│   ├── data/                   # 24-core C++20 cleaner, deduplicator & mixer (M1)
-│   ├── tokenizer/              # Byte-level BPE trainer, encoder/decoder & .fbin packer (M1)
-│   ├── kernels/                # Hand-tuned CUDA C++ forward/backward/quant kernels (M2)
-│   ├── model/                  # Transformer graph, activation checkpointing & MemoryArena (M3)
-│   ├── train/                  # Async pinned DataLoader, BF16 trainer & TSV telemetry (M3)
-│   ├── align/                  # ChatML SFT & Reference-Logprob DPO (M3)
-│   ├── infer/                  # Quantizer, Paged KV, CUDA Graph engine & epoll SSE server (M4)
-│   └── eval/                   # PPL, HellaSwag, PIQA, ARC-E, JSON & throughput benchmarker (M4)
-├── scripts/                    # End-to-end reproducible shell pipelines (01..07)
-├── tests/                      # C++20 unit tests, FP64 kernel grad checks & benchmarks
-├── data/                       # Open-source dataset manifest (SHA-256 & licenses)
-└── docs/
-    ├── en/                     # English 7-chapter engineering manual
-    ├── zh-CN/                  # Chinese 7-chapter engineering manual
-    └── assets/                 # High-resolution Light/Dark-compatible SVG figures
+│   ├── data/                   # 24-core C++20 Parquet/JSONL cleaner, dedup & mixer
+│   ├── tokenizer/              # Byte-Level 32K BPE trainer, encoder/decoder & .fbin packer
+│   ├── kernels/                # Hand-tuned CUDA forward/backward/quantization kernels
+│   ├── model/                  # Deep-narrow Transformer, activation checkpointing & MemoryArena
+│   ├── train/ & align/         # Async pinned DataLoader, BF16 trainer, ChatML SFT & DPO
+│   └── infer/ & eval/          # Quantizer, Paged KV, CUDA Graph SSE server & evaluator
+├── scripts/                    # Reproducible end-to-end stage scripts (01..07)
+├── tests/                      # C++20 unit suites, FP64 kernel gradcheck & microbenchmarks
+├── data/                       # Open-source dataset manifest (URLs, licenses, SHA-256)
+└── docs/                       # Mirrored EN/ZH 7-chapter manual, FIGURE_STYLE.md & SVG assets
 ```
+
+</details>
 
 ---
 
+## Bilingual Engineering Manual
+
+Every milestone is documented symmetrically in **English** and **Chinese**, covering design trade-offs, mathematical derivations, byte-level format layouts, annotated C++/CUDA walkthroughs, and exact reproduction commands.
+
+| Ch. | Title | English | 简体中文 | Figures | Status |
+| :-: | :--- | :--- | :--- | :--- | :---: |
+| **01** | **Architecture, Binary Formats & 15 GiB VRAM Engineering** | [01-architecture.md](docs/en/01-architecture.md) | [01-architecture.md](docs/zh-CN/01-architecture.md) | Figs. 1–3 | ✅ Ready |
+| **02** | **24-Core Pure C++20 Data Cleaning, Dedup & Mixing** | [02-data-pipeline.md](docs/en/02-data-pipeline.md) | [02-data-pipeline.md](docs/zh-CN/02-data-pipeline.md) | Fig. 4 | ✅ Ready |
+| **03** | **Byte-Level 32K BPE Tokenizer from Scratch** | [03-bpe-tokenizer.md](docs/en/03-bpe-tokenizer.md) | [03-bpe-tokenizer.md](docs/zh-CN/03-bpe-tokenizer.md) | Fig. 4 | ✅ Ready |
+| **04** | **Hand-Tuned Blackwell & Multi-Arch CUDA Kernels** | [04-cuda-kernels.md](docs/en/04-cuda-kernels.md) | [04-cuda-kernels.md](docs/zh-CN/04-cuda-kernels.md) | Fig. 5 | ✅ Ready |
+| **05** | **Pretraining Engine: Mixed Precision & Convergence** | `docs/en/05-pretraining.md` | `docs/zh-CN/05-pretraining.md` | Fig. 6 | 🚧 Running |
+| **06** | **Post-Training Alignment: ChatML SFT & DPO** | `docs/en/06-sft-and-dpo.md` | `docs/zh-CN/06-sft-and-dpo.md` | Fig. 7 | ⏳ Pending |
+| **07** | **Quantization, CUDA Graph Server & Peer Benchmarks** | `docs/en/07-inference-and-benchmarks.md` | `docs/zh-CN/07-inference-and-benchmarks.md` | Fig. 8 | ⏳ Pending |
+
+---
+
+## Citation
+
+If you reference FlintLM's pure C++/CUDA kernel implementations, static memory arena design, or reproducible benchmarks, please cite:
+
+```bibtex
+@software{flintlm2027,
+  title   = {FlintLM: End-to-End Bilingual Large Language Model in Pure C++20 and Native CUDA},
+  author  = {kittors and FlintLM Contributors},
+  year    = {2027},
+  url     = {https://github.com/kittors/flint-lm},
+  license = {Apache-2.0}
+}
+```
+
 ## License
 
-Released under the [Apache License 2.0](LICENSE). All code, binary format specifications, configuration files, and documentation are open for study, modification, and commercial or academic reproduction.
+Released under the [Apache License 2.0](LICENSE). All C++20/CUDA source code, binary format contracts, configuration files, and bilingual documentation are open for study, modification, and commercial or academic reproduction.

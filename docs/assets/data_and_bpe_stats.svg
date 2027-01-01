@@ -1,0 +1,266 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 790" width="1140" height="790" role="img" aria-label="Figure 4: Pure C++20 Corpus Filtering Funnel, Language Mix, and 32K Byte-Level BPE Statistics">
+  <title>Figure 4: Pure C++20 Corpus Filtering Funnel, Language Mix, and 32K Byte-Level BPE Statistics</title>
+  <defs>
+    <!-- Crisp LaTeX stealth arrowheads -->
+    <marker id="arr-k" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="6.5" markerHeight="5.2" orient="auto-start-reverse">
+      <path d="M 0.5 0.8 L 9.5 4 L 0.5 7.2 L 2.4 4 Z" fill="#111827"/>
+    </marker>
+    <marker id="arr-b" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="6.5" markerHeight="5.2" orient="auto-start-reverse">
+      <path d="M 0.5 0.8 L 9.5 4 L 0.5 7.2 L 2.4 4 Z" fill="#1F4E79"/>
+    </marker>
+    <marker id="arr-r" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="6.5" markerHeight="5.2" orient="auto-start-reverse">
+      <path d="M 0.5 0.8 L 9.5 4 L 0.5 7.2 L 2.4 4 Z" fill="#A63A24"/>
+    </marker>
+    <marker id="arr-g" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="6.5" markerHeight="5.2" orient="auto-start-reverse">
+      <path d="M 0.5 0.8 L 9.5 4 L 0.5 7.2 L 2.4 4 Z" fill="#2E6B4E"/>
+    </marker>
+    <!-- Grayscale-safe academic hatching patterns -->
+    <pattern id="hatch-gray" width="7" height="7" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+      <rect width="7" height="7" fill="#F7F8FA"/>
+      <line x1="0" y1="0" x2="0" y2="7" stroke="#CBD5E1" stroke-width="1.1"/>
+    </pattern>
+    <pattern id="hatch-blue" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="#E3EDF6"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#1F4E79" stroke-width="0.85" opacity="0.45"/>
+    </pattern>
+    <pattern id="hatch-brick" width="6" height="6" patternTransform="rotate(-45 0 0)" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="#F7E4DF"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#A63A24" stroke-width="0.85" opacity="0.45"/>
+    </pattern>
+    <pattern id="hatch-pine" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="#E2F0E7"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#2E6B4E" stroke-width="0.85" opacity="0.45"/>
+    </pattern>
+    <pattern id="hatch-indigo" width="6" height="6" patternTransform="rotate(-45 0 0)" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="#EAE8F5"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#4A3F78" stroke-width="0.85" opacity="0.45"/>
+    </pattern>
+    <pattern id="hatch-ochre" width="6" height="6" patternTransform="rotate(90 0 0)" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="#F8F1DE"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#8C6516" stroke-width="0.8" opacity="0.4"/>
+    </pattern>
+  </defs>
+
+  <style>
+    .serif      { font-family: 'Times New Roman', 'STIX Two Text', Georgia, serif; }
+    .sans       { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; }
+    .mono       { font-family: 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace; }
+    .panel-lbl  { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 11.2px; font-weight: 700; fill: #111827; }
+    .box-title  { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 10.2px; font-weight: 700; fill: #111827; }
+    .box-sub    { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 9.0px; font-weight: 400; fill: #374151; }
+    .code       { font-family: 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 8.8px; fill: #1F2937; }
+    .code-sm    { font-family: 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 8.1px; fill: #1F2937; }
+    .code-muted { font-family: 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 8.1px; fill: #4B5563; }
+    .axis-lbl   { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 9.3px; font-weight: 600; fill: #111827; }
+    .tick       { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 8.6px; fill: #374151; }
+    .tbl-hdr    { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 8.9px; font-weight: 700; fill: #111827; }
+    .tbl-cell   { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 8.9px; fill: #1F2937; }
+    .tbl-num    { font-family: 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 8.6px; fill: #111827; }
+    .caption    { font-family: 'Times New Roman', 'STIX Two Text', Georgia, serif; font-size: 10.5px; fill: #1F2937; }
+    .cap-bold   { font-family: 'Times New Roman', 'STIX Two Text', Georgia, serif; font-size: 10.5px; font-weight: 700; fill: #111827; }
+    .c-ink      { fill: #111827 !important; }
+    .c-blue     { fill: #1F4E79 !important; }
+    .c-brick    { fill: #A63A24 !important; }
+    .c-pine     { fill: #2E6B4E !important; }
+    .c-indigo   { fill: #4A3F78 !important; }
+    .c-ochre    { fill: #8C6516 !important; }
+    .c-muted    { fill: #4B5563 !important; }
+  </style>
+
+  <rect x="0.5" y="0.5" width="1139" height="789" rx="2" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+  <text x="24" y="28" class="panel-lbl">(a) Flint-320M Corpus Filtering &amp; Decontamination Funnel</text>
+  <rect x="30.0" y="42" width="312" height="56" rx="1.5" fill="#EEF4FA" stroke="#1F4E79" stroke-width="1.15"/>
+  <text x="186.0" y="58" text-anchor="middle" class="box-title c-blue">Raw Public Inputs (5 Sources)</text>
+  <text x="186.0" y="74" text-anchor="middle" class="code">3,138,503 docs · 16.14 GiB</text>
+  <text x="186.0" y="88" text-anchor="middle" class="box-sub">Parquet (Snappy) + JSONL · Zero Python</text>
+  <line x1="186.0" y1="98" x2="186.0" y2="124" stroke="#111827" stroke-width="1.2" marker-end="url(#arr-k)"/>
+  <rect x="40.0" y="126" width="292" height="56" rx="1.5" fill="#EFF6F1" stroke="#2E6B4E" stroke-width="1.15"/>
+  <text x="186.0" y="142" text-anchor="middle" class="box-title c-pine">Stage 1: Heuristic Cleaner (24c)</text>
+  <text x="186.0" y="158" text-anchor="middle" class="code">3,081,539 docs · 15.14 GiB (98.18%)</text>
+  <text x="186.0" y="172" text-anchor="middle" class="box-sub">UTF-8 · Ratios · Boilerplate · 50,996 PII masked</text>
+  <line x1="186.0" y1="182" x2="186.0" y2="208" stroke="#111827" stroke-width="1.2" marker-end="url(#arr-k)"/>
+  <rect x="49.0" y="210" width="274" height="56" rx="1.5" fill="url(#hatch-pine)" stroke="#2E6B4E" stroke-width="1.15"/>
+  <text x="186.0" y="226" text-anchor="middle" class="box-title c-pine">Stage 2: Dedup + 13-Gram Filter</text>
+  <text x="186.0" y="242" text-anchor="middle" class="code">3,005,243 docs · 15,063.44 MiB (95.75%)</text>
+  <text x="186.0" y="256" text-anchor="middle" class="box-sub">128b Exact + 64b SimHash (H≤3) + 1.27M eval 13g</text>
+  <line x1="186.0" y1="266" x2="186.0" y2="292" stroke="#111827" stroke-width="1.2" marker-end="url(#arr-k)"/>
+  <rect x="30.0" y="294" width="312" height="56" rx="1.5" fill="#F7F8FA" stroke="#111827" stroke-width="1.15"/>
+  <text x="186.0" y="310" text-anchor="middle" class="box-title c-ink">Packed .fbin Token Shards (mmap)</text>
+  <text x="186.0" y="326" text-anchor="middle" class="code">3,943,305,197 tok (3.943B · 7,521 MiB)</text>
+  <text x="186.0" y="340" text-anchor="middle" class="box-sub">4.006 B/tok · max_id=32767 · +512.34M Anneal</text>
+  <line x1="186.0" y1="112" x2="364" y2="112" stroke="#A63A24" stroke-width="1.1" stroke-dasharray="3,2" marker-end="url(#arr-r)"/>
+  <rect x="366" y="76" width="174" height="72" rx="1.5" fill="#FBF2EF" stroke="#A63A24" stroke-width="0.95"/>
+  <text x="374" y="90" class="code c-brick" font-weight="700">−56,964 docs (1.82%)</text>
+  <text x="374" y="104" class="code-sm">repetition  : 54,527</text>
+  <text x="374" y="116" class="code-sm">sym/digit   :  1,272</text>
+  <text x="374" y="128" class="code-sm">short/long  :    714</text>
+  <text x="374" y="140" class="code-sm">utf8/boiler :    451</text>
+  <line x1="186.0" y1="196" x2="364" y2="196" stroke="#A63A24" stroke-width="1.1" stroke-dasharray="3,2" marker-end="url(#arr-r)"/>
+  <rect x="366" y="164" width="174" height="66" rx="1.5" fill="#FAF6EA" stroke="#8C6516" stroke-width="0.95"/>
+  <text x="374" y="178" class="code c-ochre" font-weight="700">−76,296 docs (2.43%)</text>
+  <text x="374" y="192" class="code-sm">exact 128b  : 49,122</text>
+  <text x="374" y="204" class="code-sm">simhash H≤3 : 26,231</text>
+  <text x="374" y="216" class="code-sm c-indigo" font-weight="700">13g decontam:    943</text>
+  <rect x="366" y="246" width="174" height="44" rx="1.5" fill="#F7F8FA" stroke="#9CA3AF" stroke-width="0.9"/>
+  <text x="374" y="261" class="code-sm c-pine" font-weight="700">Net Keep: 95.75% docs</text>
+  <text x="374" y="274" class="code-sm">Byte Keep: 91.17% net</text>
+  <text x="374" y="285" class="code-muted">125M: 634.72M tok</text>
+  <text x="566" y="28" class="panel-lbl">(b) Source Composition &amp; 24-Core Processing Throughput (Booktabs)</text>
+  <rect x="566.0" y="44" width="238.3" height="22" fill="url(#hatch-blue)" stroke="#1F4E79" stroke-width="1.0"/>
+  <text x="685.1" y="58.5" text-anchor="middle" class="code-sm" font-weight="700" fill="#111827">43.3%</text>
+  <rect x="804.3" y="44" width="152.1" height="22" fill="url(#hatch-brick)" stroke="#A63A24" stroke-width="1.0"/>
+  <text x="880.3" y="58.5" text-anchor="middle" class="code-sm" font-weight="700" fill="#111827">27.7%</text>
+  <rect x="956.4" y="44" width="69.6" height="22" fill="url(#hatch-indigo)" stroke="#4A3F78" stroke-width="1.0"/>
+  <text x="991.2" y="58.5" text-anchor="middle" class="code-sm" font-weight="700" fill="#111827">12.7%</text>
+  <rect x="1026.0" y="44" width="48.4" height="22" fill="url(#hatch-pine)" stroke="#2E6B4E" stroke-width="1.0"/>
+  <text x="1050.2" y="58.5" text-anchor="middle" class="code-sm" font-weight="700" fill="#111827">8.8%</text>
+  <rect x="1074.4" y="44" width="41.6" height="22" fill="url(#hatch-ochre)" stroke="#8C6516" stroke-width="1.0"/>
+  <text x="1095.2" y="58.5" text-anchor="middle" class="code-sm" font-weight="700" fill="#111827">7.6%</text>
+  <line x1="566" y1="84" x2="1116" y2="84" stroke="#111827" stroke-width="1.5"/>
+  <text x="580" y="99" text-anchor="start" class="tbl-hdr">Dataset Source</text>
+  <text x="802" y="99" text-anchor="end" class="tbl-hdr">Kept Docs</text>
+  <text x="884" y="99" text-anchor="end" class="tbl-hdr">Size (MiB)</text>
+  <text x="938" y="99" text-anchor="end" class="tbl-hdr">Share</text>
+  <text x="1014" y="99" text-anchor="end" class="tbl-hdr">Clean MB/s</text>
+  <text x="1114" y="99" text-anchor="end" class="tbl-hdr">Dedup MB/s</text>
+  <line x1="566" y1="105" x2="1116" y2="105" stroke="#111827" stroke-width="0.8"/>
+  <rect x="567" y="114" width="8" height="8" fill="url(#hatch-blue)" stroke="#1F4E79" stroke-width="0.9"/>
+  <text x="580" y="122" class="tbl-cell">FineWeb-Edu (EN)</text>
+  <text x="802" y="122" text-anchor="end" class="tbl-num">1,445,558</text>
+  <text x="884" y="122" text-anchor="end" class="tbl-num">6,525.44</text>
+  <text x="938" y="122" text-anchor="end" class="tbl-num" font-weight="700">43.3%</text>
+  <text x="1014" y="122" text-anchor="end" class="tbl-num c-blue">220.5</text>
+  <text x="1114" y="122" text-anchor="end" class="tbl-num c-pine">221.2</text>
+  <rect x="567" y="138" width="8" height="8" fill="url(#hatch-brick)" stroke="#A63A24" stroke-width="0.9"/>
+  <text x="580" y="146" class="tbl-cell">Fineweb-Edu-Zh 4–5 (ZH)</text>
+  <text x="802" y="146" text-anchor="end" class="tbl-num">523,379</text>
+  <text x="884" y="146" text-anchor="end" class="tbl-num">4,165.63</text>
+  <text x="938" y="146" text-anchor="end" class="tbl-num" font-weight="700">27.7%</text>
+  <text x="1014" y="146" text-anchor="end" class="tbl-num c-blue">237.6</text>
+  <text x="1114" y="146" text-anchor="end" class="tbl-num c-pine">178.1</text>
+  <rect x="567" y="162" width="8" height="8" fill="url(#hatch-indigo)" stroke="#4A3F78" stroke-width="0.9"/>
+  <text x="580" y="170" class="tbl-cell">CodeParrot-Clean (Code)</text>
+  <text x="802" y="170" text-anchor="end" class="tbl-num">238,703</text>
+  <text x="884" y="170" text-anchor="end" class="tbl-num">1,906.46</text>
+  <text x="938" y="170" text-anchor="end" class="tbl-num" font-weight="700">12.7%</text>
+  <text x="1014" y="170" text-anchor="end" class="tbl-num c-blue">175.1</text>
+  <text x="1114" y="170" text-anchor="end" class="tbl-num c-pine">261.5</text>
+  <rect x="567" y="186" width="8" height="8" fill="url(#hatch-pine)" stroke="#2E6B4E" stroke-width="0.9"/>
+  <text x="580" y="194" class="tbl-cell">Cosmopedia-v2 (EN)</text>
+  <text x="802" y="194" text-anchor="end" class="tbl-num">371,968</text>
+  <text x="884" y="194" text-anchor="end" class="tbl-num">1,326.27</text>
+  <text x="938" y="194" text-anchor="end" class="tbl-num" font-weight="700">8.8%</text>
+  <text x="1014" y="194" text-anchor="end" class="tbl-num c-blue">246.4</text>
+  <text x="1114" y="194" text-anchor="end" class="tbl-num c-pine">258.1</text>
+  <rect x="567" y="210" width="8" height="8" fill="url(#hatch-ochre)" stroke="#8C6516" stroke-width="0.9"/>
+  <text x="580" y="218" class="tbl-cell">SkyPile-150B (ZH)</text>
+  <text x="802" y="218" text-anchor="end" class="tbl-num">425,635</text>
+  <text x="884" y="218" text-anchor="end" class="tbl-num">1,139.64</text>
+  <text x="938" y="218" text-anchor="end" class="tbl-num" font-weight="700">7.6%</text>
+  <text x="1014" y="218" text-anchor="end" class="tbl-num c-blue">290.2</text>
+  <text x="1114" y="218" text-anchor="end" class="tbl-num c-pine">182.3</text>
+  <line x1="566" y1="232" x2="1116" y2="232" stroke="#9CA3AF" stroke-width="0.7" stroke-dasharray="2,2"/>
+  <text x="580" y="246" class="tbl-hdr">Total (Flint-320M Wave 2)</text>
+  <text x="802" y="246" text-anchor="end" class="tbl-num" font-weight="700">3,005,243</text>
+  <text x="884" y="246" text-anchor="end" class="tbl-num" font-weight="700">15,063.44</text>
+  <text x="938" y="246" text-anchor="end" class="tbl-num" font-weight="700">100.0%</text>
+  <text x="1014" y="246" text-anchor="end" class="tbl-num c-blue" font-weight="700">175–290</text>
+  <text x="1114" y="246" text-anchor="end" class="tbl-num c-pine" font-weight="700">178–262</text>
+  <line x1="566" y1="254" x2="1116" y2="254" stroke="#111827" stroke-width="1.5"/>
+  <rect x="566" y="274" width="550" height="76" rx="1.5" fill="#F7F8FA" stroke="#D0D7DE" stroke-width="0.9"/>
+  <text x="578" y="291" class="box-title">Additional Verified Corpus Artifacts (100% Pure C++20 · 72/72 Unit Tests PASS)</text>
+  <text x="578" y="308" class="code-sm">• Anneal HQ  : 512,343,565 tok (977 MiB) — 42% Cosmopedia / 43% Fineweb-Edu-Zh 4–5 / 15% Code</text>
+  <text x="578" y="323" class="code-sm">• Alignment  : 107,300 SFT dialogs (274,569 turns, 238.6 MiB) · 28,691 bilingual DPO pairs (87.0 MiB)</text>
+  <text x="578" y="338" class="code-sm">• Holdout/Ev : EN 16.19M · ZH 17.80M · WT2 362K · HellaSwag, PIQA, ARC-E/C, C-Eval (all 13g-indexed)</text>
+  <line x1="24" y1="368" x2="1116" y2="368" stroke="#E5E7EB" stroke-width="1"/>
+  <text x="24" y="392" class="panel-lbl">(c) 32,768 Byte-Level BPE Compression Efficiency (Bytes / Token)</text>
+  <rect x="24" y="406" width="112" height="22" fill="#FBF2EF" stroke="#A63A24" stroke-width="0.95"/>
+  <text x="80" y="420" text-anchor="middle" class="code-sm c-brick" font-weight="700">0..7 Special (8)</text>
+  <rect x="136" y="406" width="128" height="22" fill="#EFF6F1" stroke="#2E6B4E" stroke-width="0.95"/>
+  <text x="200" y="420" text-anchor="middle" class="code-sm c-pine" font-weight="700">8..263 Raw Bytes (256)</text>
+  <rect x="264" y="406" width="278" height="22" fill="#EEF4FA" stroke="#1F4E79" stroke-width="0.95"/>
+  <text x="403" y="420" text-anchor="middle" class="code-sm c-blue" font-weight="700">264..32767 Learned BPE Merges (32,504 · 969 KiB)</text>
+  <line x1="188.0" y1="686" x2="188.0" y2="690" stroke="#111827" stroke-width="1.0"/>
+  <text x="188.0" y="701" text-anchor="middle" class="tick">0.0</text>
+  <line x1="251.9" y1="444" x2="251.9" y2="686" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="251.9" y1="686" x2="251.9" y2="690" stroke="#111827" stroke-width="1.0"/>
+  <text x="251.9" y="701" text-anchor="middle" class="tick">1.0</text>
+  <line x1="315.8" y1="444" x2="315.8" y2="686" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="315.8" y1="686" x2="315.8" y2="690" stroke="#111827" stroke-width="1.0"/>
+  <text x="315.8" y="701" text-anchor="middle" class="tick">2.0</text>
+  <line x1="379.7" y1="444" x2="379.7" y2="686" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="379.7" y1="686" x2="379.7" y2="690" stroke="#111827" stroke-width="1.0"/>
+  <text x="379.7" y="701" text-anchor="middle" class="tick">3.0</text>
+  <line x1="443.7" y1="444" x2="443.7" y2="686" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="443.7" y1="686" x2="443.7" y2="690" stroke="#111827" stroke-width="1.0"/>
+  <text x="443.7" y="701" text-anchor="middle" class="tick">4.0</text>
+  <line x1="188" y1="444" x2="188" y2="686" stroke="#111827" stroke-width="1.1"/>
+  <line x1="188" y1="686" x2="482" y2="686" stroke="#111827" stroke-width="1.1"/>
+  <text x="335.0" y="716" text-anchor="middle" class="axis-lbl">Compression Ratio (UTF-8 Bytes / Token, higher = denser)</text>
+  <text x="180" y="467" text-anchor="end" class="tbl-cell">Flint-125M Mix (2.57 GiB)</text>
+  <rect x="188" y="455" width="271.7" height="18" fill="url(#hatch-blue)" stroke="#1F4E79" stroke-width="1.05"/>
+  <text x="465.7" y="467.5" class="code-sm" font-weight="700" fill="#1F4E79">4.251</text>
+  <text x="180" y="500" text-anchor="end" class="tbl-cell">Anneal HQ Mix (2.00 GiB)</text>
+  <rect x="188" y="488" width="267.9" height="18" fill="url(#hatch-pine)" stroke="#2E6B4E" stroke-width="1.05"/>
+  <text x="461.9" y="500.5" class="code-sm" font-weight="700" fill="#2E6B4E">4.192</text>
+  <text x="180" y="533" text-anchor="end" class="tbl-cell">ZH Val (Fineweb-Edu-Zh)</text>
+  <rect x="188" y="521" width="267.7" height="18" fill="url(#hatch-brick)" stroke="#A63A24" stroke-width="1.05"/>
+  <text x="461.7" y="533.5" class="code-sm" font-weight="700" fill="#A63A24">4.188 (1.47 ch/tok)</text>
+  <text x="180" y="566" text-anchor="end" class="tbl-cell">EN Val (C4 Holdout)</text>
+  <rect x="188" y="554" width="265.2" height="18" fill="#EEF4FA" stroke="#1F4E79" stroke-width="1.05"/>
+  <text x="459.2" y="566.5" class="code-sm" font-weight="700" fill="#1F4E79">4.149 (4.13 ch/tok)</text>
+  <text x="180" y="599" text-anchor="end" class="tbl-cell">Flint-320M Mix (15.07 GiB)</text>
+  <rect x="188" y="587" width="256.0" height="18" fill="url(#hatch-blue)" stroke="#1F4E79" stroke-width="1.05"/>
+  <text x="450.0" y="599.5" class="code-sm" font-weight="700" fill="#1F4E79">4.006</text>
+  <text x="180" y="632" text-anchor="end" class="tbl-cell">WikiText-2 Test (1.23 MiB)</text>
+  <rect x="188" y="620" width="227.6" height="18" fill="url(#hatch-indigo)" stroke="#4A3F78" stroke-width="1.05"/>
+  <text x="421.6" y="632.5" class="code-sm" font-weight="700" fill="#4A3F78">3.561</text>
+  <text x="180" y="665" text-anchor="end" class="tbl-cell">Code (CodeParrot 64 MiB)</text>
+  <rect x="188" y="653" width="189.2" height="18" fill="url(#hatch-ochre)" stroke="#8C6516" stroke-width="1.05"/>
+  <text x="383.2" y="665.5" class="code-sm" font-weight="700" fill="#8C6516">2.960 (2.96 ch/tok)</text>
+  <text x="566" y="392" class="panel-lbl">(d) Multi-Core BPE Encoding Throughput &amp; 18.97s Training Breakdown</text>
+  <line x1="718.0" y1="600" x2="718.0" y2="604" stroke="#111827" stroke-width="1.0"/>
+  <text x="718.0" y="615" text-anchor="middle" class="tick">0</text>
+  <line x1="789.6" y1="412" x2="789.6" y2="600" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="789.6" y1="600" x2="789.6" y2="604" stroke="#111827" stroke-width="1.0"/>
+  <text x="789.6" y="615" text-anchor="middle" class="tick">100</text>
+  <line x1="861.1" y1="412" x2="861.1" y2="600" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="861.1" y1="600" x2="861.1" y2="604" stroke="#111827" stroke-width="1.0"/>
+  <text x="861.1" y="615" text-anchor="middle" class="tick">200</text>
+  <line x1="932.7" y1="412" x2="932.7" y2="600" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="932.7" y1="600" x2="932.7" y2="604" stroke="#111827" stroke-width="1.0"/>
+  <text x="932.7" y="615" text-anchor="middle" class="tick">300</text>
+  <line x1="1004.2" y1="412" x2="1004.2" y2="600" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="1004.2" y1="600" x2="1004.2" y2="604" stroke="#111827" stroke-width="1.0"/>
+  <text x="1004.2" y="615" text-anchor="middle" class="tick">400</text>
+  <line x1="718" y1="412" x2="718" y2="600" stroke="#111827" stroke-width="1.1"/>
+  <line x1="718" y1="600" x2="1040" y2="600" stroke="#111827" stroke-width="1.1"/>
+  <text x="879.0" y="629" text-anchor="middle" class="axis-lbl">Encoding Throughput (MB/s, Ultra 9 285K · Pure C++20)</text>
+  <text x="710" y="436" text-anchor="end" class="tbl-cell">EN Val (64 MiB · 24c)</text>
+  <rect x="718" y="423" width="294.3" height="19" fill="url(#hatch-pine)" stroke="#2E6B4E" stroke-width="1.05"/>
+  <text x="1018.3" y="436" class="code-sm" font-weight="700" fill="#2E6B4E">411.26 MB/s</text>
+  <text x="710" y="471" text-anchor="end" class="tbl-cell">CodeParrot (64 MiB · 24c)</text>
+  <rect x="718" y="458" width="278.6" height="19" fill="url(#hatch-blue)" stroke="#1F4E79" stroke-width="1.05"/>
+  <text x="1002.6" y="471" class="code-sm" font-weight="700" fill="#1F4E79">389.39 MB/s</text>
+  <text x="710" y="506" text-anchor="end" class="tbl-cell">Flint-125M (2.57G · 24c)</text>
+  <rect x="718" y="493" width="199.0" height="19" fill="#EEF4FA" stroke="#1F4E79" stroke-width="1.05"/>
+  <text x="923.0" y="506" class="code-sm" font-weight="700" fill="#1F4E79">278.14 MB/s</text>
+  <text x="710" y="541" text-anchor="end" class="tbl-cell">Flint-320M (15.07G · 16c)</text>
+  <rect x="718" y="528" width="131.7" height="19" fill="url(#hatch-indigo)" stroke="#4A3F78" stroke-width="1.05"/>
+  <text x="855.7" y="541" class="code-sm" font-weight="700" fill="#4A3F78">184.02 MB/s</text>
+  <text x="710" y="576" text-anchor="end" class="tbl-cell">ZH Val (71 MiB · 24c)</text>
+  <rect x="718" y="563" width="95.9" height="19" fill="url(#hatch-brick)" stroke="#A63A24" stroke-width="1.05"/>
+  <text x="819.9" y="576" class="code-sm" font-weight="700" fill="#A63A24">134.09 MB/s</text>
+  <text x="566" y="644" class="box-title">24-Core BPE Training Time Breakdown (600.12 MiB · 116,575 docs → 18.97 s total)</text>
+  <rect x="566" y="654" width="234.3" height="22" fill="url(#hatch-pine)" stroke="#2E6B4E" stroke-width="1.0"/>
+  <text x="683.1" y="668.5" text-anchor="middle" class="code-sm c-pine" font-weight="700">Pre-Tokenize: 8.08 s (77.9 MB/s)</text>
+  <rect x="800.3" y="654" width="296.9" height="22" fill="url(#hatch-blue)" stroke="#1F4E79" stroke-width="1.0"/>
+  <text x="948.7" y="668.5" text-anchor="middle" class="code-sm c-blue" font-weight="700">32,504 Incremental Merges: 10.24 s</text>
+  <rect x="1097.2" y="654" width="18.8" height="22" fill="#F7F8FA" stroke="#6B7280" stroke-width="1.0"/>
+  <text x="566" y="690" class="code-muted">Design: UTF-8 state-machine pre-tokenizer + 3-digit chunking + flat-hash + thread-local Zipf cache.</text>
+  <text x="566" y="703" class="code-muted">Verified: 100% byte-lossless EN/ZH/Code roundtrip; bit-exact parallel .fbin (SHA-256 1cbccfde).</text>
+  <line x1="24" y1="734" x2="1116" y2="734" stroke="#D0D7DE" stroke-width="0.9"/>
+  <text x="24" y="753" class="caption"><tspan class="cap-bold">Figure 4: Pure C++20 Corpus Filtering Funnel and 32K Byte-Level BPE Performance.</tspan> (a) Exact document accounting on the 16.14 GiB Flint-320M Wave 2 corpus showing</text>
+  <text x="24" y="769" class="caption">Stage 1 heuristic drops, Stage 2 exact/SimHash deduplication, and 13-gram benchmark decontamination (1.27M indexed eval 13-grams). (b) Per-source composition and 24-core Ultra 9</text>
+  <text x="24" y="783" class="caption">285K throughput. (c) Immutable 32,768 vocabulary layout and cross-domain compression ratios. (d) Lock-free multi-core encoding throughput and 18.97 s BPE training decomposition.</text>
+</svg>
