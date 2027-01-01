@@ -1,0 +1,361 @@
+#include "data_pipeline.hpp"
+#include "format_readers.hpp"
+#include "flint/model.hpp"
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <string>
+#include <vector>
+
+namespace flint {
+
+namespace {
+
+void print_data_usage() {
+    std::printf(
+        "Usage: flint data <subcommand> [options]\n\n"
+        "Subcommands:\n"
+        "  clean           --input <path>... --output <out.fdoc> [--source <name>] [--field text]\n"
+        "                  [--lang auto|en|zh|code] [--threads 24] [--max-output-bytes 0]\n"
+        "                  [--report <stats.tsv>]\n"
+        "  dedup           --input <in.fdoc>... --output <out.fdoc> [--threads 24]\n"
+        "                  [--eval-decontam <dir|file>...] [--no-simhash] [--report <stats.tsv>]\n"
+        "  mix             --source <name:path:weight[:max_bytes]>... --output <mixed.fdoc>\n"
+        "                  [--target-bytes 0] [--seed 42]\n"
+        "  prepare-sft     --input <path>... --output <sft.jsonl> [--max-records 0] [--seed 42]\n"
+        "  prepare-dpo     --input <path>... --output <dpo.jsonl> [--max-records 0] [--seed 42]\n"
+        "  prepare-eval    --raw-dir <eval/raw> --out-dir <eval/clean>\n"
+        "  inspect-parquet --input <file.parquet> [--preview 2]\n");
+}
+
+int cmd_data_clean(int argc, char** argv) {
+    std::vector<std::string> inputs;
+    std::string output;
+    std::string report_path;
+    CleanConfig cfg;
+
+    for (int i = 0; i < argc; ++i) {
+        const std::string a = argv[i];
+        if ((a == "--input" || a == "-i") && i + 1 < argc) inputs.emplace_back(argv[++i]);
+        else if ((a == "--output" || a == "-o") && i + 1 < argc) output = argv[++i];
+        else if (a == "--source" && i + 1 < argc) cfg.source_name = argv[++i];
+        else if (a == "--field" && i + 1 < argc) cfg.text_field = argv[++i];
+        else if (a == "--lang" && i + 1 < argc) cfg.lang_hint = argv[++i];
+        else if (a == "--threads" && i + 1 < argc) cfg.num_threads = static_cast<u32>(std::strtoul(argv[++i], nullptr, 10));
+        else if (a == "--min-bytes" && i + 1 < argc) cfg.min_bytes = std::strtoull(argv[++i], nullptr, 10);
+        else if (a == "--max-output-bytes" && i + 1 < argc) cfg.max_output_bytes = std::strtoull(argv[++i], nullptr, 10);
+        else if (a == "--report" && i + 1 < argc) report_path = argv[++i];
+        else if (a == "--no-pii") cfg.mask_pii = false;
+        else if (a == "--quiet") cfg.verbose = false;
+        else {
+            std::fprintf(stderr, "[data clean] Unknown arg: %s\n", a.c_str());
+            return 1;
+        }
+    }
+    if (inputs.empty() || output.empty()) {
+        print_data_usage();
+        return 1;
+    }
+
+    CleanStats st_res{};
+    Status st = run_cleaner(inputs, output, cfg, &st_res);
+    if (!st.ok()) {
+        std::fprintf(stderr, "[ERROR] %s\n", st.message.c_str());
+        return 1;
+    }
+
+    std::printf(
+        "[OK] Cleaned [%s] -> %s\n"
+        "  input           : %llu docs (%.2f MiB)\n"
+        "  kept            : %llu docs (%.2f MiB) | doc_keep=%.2f%% byte_keep=%.2f%%\n"
+        "  drops           : utf8/empty=%llu short=%llu long=%llu sym/dig=%llu boilerplate=%llu repeat=%llu\n"
+        "  lang_breakdown  : en=%llu zh=%llu code=%llu mixed=%llu | pii_masked=%llu\n"
+        "  throughput      : %.2f MB/s (%.2fs)\n",
+        st_res.source_name.c_str(), output.c_str(),
+        static_cast<unsigned long long>(st_res.input_docs),
+        static_cast<double>(st_res.input_bytes) / static_cast<double>(MiB),
+        static_cast<unsigned long long>(st_res.kept_docs),
+        static_cast<double>(st_res.kept_bytes) / static_cast<double>(MiB),
+        st_res.doc_keep_ratio() * 100.0, st_res.byte_keep_ratio() * 100.0,
+        static_cast<unsigned long long>(st_res.drop_empty_or_utf8),
+        static_cast<unsigned long long>(st_res.drop_too_short),
+        static_cast<unsigned long long>(st_res.drop_too_long),
+        static_cast<unsigned long long>(st_res.drop_symbol_digit),
+        static_cast<unsigned long long>(st_res.drop_boilerplate),
+        static_cast<unsigned long long>(st_res.drop_repetition),
+        static_cast<unsigned long long>(st_res.docs_en),
+        static_cast<unsigned long long>(st_res.docs_zh),
+        static_cast<unsigned long long>(st_res.docs_code),
+        static_cast<unsigned long long>(st_res.docs_mixed),
+        static_cast<unsigned long long>(st_res.pii_redactions),
+        st_res.mb_per_sec, st_res.elapsed_sec);
+
+    if (!report_path.empty()) {
+        const bool need_header = !std::ifstream(report_path).good();
+        std::ofstream rfs(report_path, std::ios::app);
+        if (need_header) {
+            rfs << "source\tinput_docs\tinput_bytes\tkept_docs\tkept_bytes\t"
+                   "drop_utf8\tdrop_short\tdrop_long\tdrop_sym_dig\tdrop_boiler\tdrop_rep\t"
+                   "pii_masked\tdocs_en\tdocs_zh\tdocs_code\tdocs_mixed\telapsed_s\tmb_s\n";
+        }
+        rfs << st_res.source_name << '\t' << st_res.input_docs << '\t' << st_res.input_bytes << '\t'
+            << st_res.kept_docs << '\t' << st_res.kept_bytes << '\t'
+            << st_res.drop_empty_or_utf8 << '\t' << st_res.drop_too_short << '\t'
+            << st_res.drop_too_long << '\t' << st_res.drop_symbol_digit << '\t'
+            << st_res.drop_boilerplate << '\t' << st_res.drop_repetition << '\t'
+            << st_res.pii_redactions << '\t' << st_res.docs_en << '\t' << st_res.docs_zh << '\t'
+            << st_res.docs_code << '\t' << st_res.docs_mixed << '\t'
+            << st_res.elapsed_sec << '\t' << st_res.mb_per_sec << '\n';
+    }
+    return 0;
+}
+
+int cmd_data_dedup(int argc, char** argv) {
+    std::vector<std::string> inputs;
+    std::string output;
+    std::string report_path;
+    DedupConfig cfg;
+
+    for (int i = 0; i < argc; ++i) {
+        const std::string a = argv[i];
+        if ((a == "--input" || a == "-i") && i + 1 < argc) inputs.emplace_back(argv[++i]);
+        else if ((a == "--output" || a == "-o") && i + 1 < argc) output = argv[++i];
+        else if (a == "--threads" && i + 1 < argc) cfg.num_threads = static_cast<u32>(std::strtoul(argv[++i], nullptr, 10));
+        else if (a == "--eval-decontam" && i + 1 < argc) cfg.eval_decontam_paths.emplace_back(argv[++i]);
+        else if (a == "--no-simhash") cfg.enable_near_simhash = false;
+        else if (a == "--no-exact") cfg.enable_exact = false;
+        else if (a == "--max-hamming" && i + 1 < argc) cfg.simhash_max_hamming = static_cast<u32>(std::strtoul(argv[++i], nullptr, 10));
+        else if (a == "--report" && i + 1 < argc) report_path = argv[++i];
+        else if (a == "--quiet") cfg.verbose = false;
+        else {
+            std::fprintf(stderr, "[data dedup] Unknown arg: %s\n", a.c_str());
+            return 1;
+        }
+    }
+    if (inputs.empty() || output.empty()) {
+        print_data_usage();
+        return 1;
+    }
+
+    DedupStats dstats{};
+    Status st = run_dedup(inputs, output, cfg, &dstats);
+    if (!st.ok()) {
+        std::fprintf(stderr, "[ERROR] %s\n", st.message.c_str());
+        return 1;
+    }
+
+    if (!report_path.empty()) {
+        std::ofstream rfs(report_path);
+        rfs << "input_docs\tinput_bytes\tkept_docs\tkept_bytes\tdrop_exact\tdrop_simhash\tdrop_decontam\teval_ngrams\telapsed_s\tmb_s\n"
+            << dstats.input_docs << '\t' << dstats.input_bytes << '\t'
+            << dstats.kept_docs << '\t' << dstats.kept_bytes << '\t'
+            << dstats.drop_exact_dup << '\t' << dstats.drop_near_simhash << '\t'
+            << dstats.drop_decontaminated << '\t' << dstats.eval_ngrams_indexed << '\t'
+            << dstats.elapsed_sec << '\t' << dstats.mb_per_sec << '\n';
+    }
+    return 0;
+}
+
+int cmd_data_mix(int argc, char** argv) {
+    std::vector<MixSource> sources;
+    std::string output;
+    MixConfig cfg;
+
+    for (int i = 0; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--source" && i + 1 < argc) {
+            // Format: name:path:weight[:max_bytes]
+            const std::string spec = argv[++i];
+            std::vector<std::string> parts;
+            size_t p = 0;
+            while (p <= spec.size()) {
+                size_t c = spec.find(':', p);
+                if (c == std::string::npos) {
+                    parts.push_back(spec.substr(p));
+                    break;
+                }
+                parts.push_back(spec.substr(p, c - p));
+                p = c + 1;
+            }
+            if (parts.size() < 3) {
+                std::fprintf(stderr, "[data mix] Invalid --source spec (expected name:path:weight[:max_bytes]): %s\n", spec.c_str());
+                return 1;
+            }
+            MixSource ms;
+            ms.name = parts[0];
+            ms.path = parts[1];
+            ms.weight = std::strtod(parts[2].c_str(), nullptr);
+            if (parts.size() >= 4 && !parts[3].empty()) {
+                ms.max_bytes = std::strtoull(parts[3].c_str(), nullptr, 10);
+            }
+            sources.push_back(std::move(ms));
+        } else if ((a == "--output" || a == "-o") && i + 1 < argc) {
+            output = argv[++i];
+        } else if (a == "--target-bytes" && i + 1 < argc) {
+            cfg.target_total_bytes = std::strtoull(argv[++i], nullptr, 10);
+        } else if (a == "--seed" && i + 1 < argc) {
+            cfg.seed = std::strtoull(argv[++i], nullptr, 10);
+        } else {
+            std::fprintf(stderr, "[data mix] Unknown arg: %s\n", a.c_str());
+            return 1;
+        }
+    }
+    if (sources.empty() || output.empty()) {
+        print_data_usage();
+        return 1;
+    }
+
+    MixStats mstats{};
+    Status st = run_mixer(sources, output, cfg, &mstats);
+    if (!st.ok()) {
+        std::fprintf(stderr, "[ERROR] %s\n", st.message.c_str());
+        return 1;
+    }
+    return 0;
+}
+
+int cmd_data_prepare_sft(int argc, char** argv) {
+    std::vector<std::string> inputs;
+    std::string output;
+    u64 max_records = 0;
+    u64 seed = 42;
+    for (int i = 0; i < argc; ++i) {
+        const std::string a = argv[i];
+        if ((a == "--input" || a == "-i") && i + 1 < argc) inputs.emplace_back(argv[++i]);
+        else if ((a == "--output" || a == "-o") && i + 1 < argc) output = argv[++i];
+        else if (a == "--max-records" && i + 1 < argc) max_records = std::strtoull(argv[++i], nullptr, 10);
+        else if (a == "--seed" && i + 1 < argc) seed = std::strtoull(argv[++i], nullptr, 10);
+        else { std::fprintf(stderr, "[data prepare-sft] Unknown arg: %s\n", a.c_str()); return 1; }
+    }
+    if (inputs.empty() || output.empty()) { print_data_usage(); return 1; }
+
+    SftPrepStats stats{};
+    Status st = prepare_sft_dataset(inputs, output, max_records, seed, &stats);
+    if (!st.ok()) { std::fprintf(stderr, "[ERROR] %s\n", st.message.c_str()); return 1; }
+    std::printf("[OK] SFT dataset -> %s | in=%llu kept=%llu dropped=%llu dedup=%llu turns=%llu size=%.2f MiB\n",
+                output.c_str(),
+                static_cast<unsigned long long>(stats.input_records),
+                static_cast<unsigned long long>(stats.kept_records),
+                static_cast<unsigned long long>(stats.dropped_records),
+                static_cast<unsigned long long>(stats.dedup_dropped),
+                static_cast<unsigned long long>(stats.total_turns),
+                static_cast<double>(stats.total_bytes) / static_cast<double>(MiB));
+    return 0;
+}
+
+int cmd_data_prepare_dpo(int argc, char** argv) {
+    std::vector<std::string> inputs;
+    std::string output;
+    u64 max_records = 0;
+    u64 seed = 42;
+    for (int i = 0; i < argc; ++i) {
+        const std::string a = argv[i];
+        if ((a == "--input" || a == "-i") && i + 1 < argc) inputs.emplace_back(argv[++i]);
+        else if ((a == "--output" || a == "-o") && i + 1 < argc) output = argv[++i];
+        else if (a == "--max-records" && i + 1 < argc) max_records = std::strtoull(argv[++i], nullptr, 10);
+        else if (a == "--seed" && i + 1 < argc) seed = std::strtoull(argv[++i], nullptr, 10);
+        else { std::fprintf(stderr, "[data prepare-dpo] Unknown arg: %s\n", a.c_str()); return 1; }
+    }
+    if (inputs.empty() || output.empty()) { print_data_usage(); return 1; }
+
+    DpoPrepStats stats{};
+    Status st = prepare_dpo_dataset(inputs, output, max_records, seed, &stats);
+    if (!st.ok()) { std::fprintf(stderr, "[ERROR] %s\n", st.message.c_str()); return 1; }
+    std::printf("[OK] DPO dataset -> %s | in=%llu kept=%llu dropped=%llu dedup=%llu size=%.2f MiB\n",
+                output.c_str(),
+                static_cast<unsigned long long>(stats.input_records),
+                static_cast<unsigned long long>(stats.kept_records),
+                static_cast<unsigned long long>(stats.dropped_records),
+                static_cast<unsigned long long>(stats.dedup_dropped),
+                static_cast<double>(stats.total_bytes) / static_cast<double>(MiB));
+    return 0;
+}
+
+int cmd_data_prepare_eval(int argc, char** argv) {
+    std::string raw_dir, out_dir;
+    for (int i = 0; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--raw-dir" && i + 1 < argc) raw_dir = argv[++i];
+        else if (a == "--out-dir" && i + 1 < argc) out_dir = argv[++i];
+        else { std::fprintf(stderr, "[data prepare-eval] Unknown arg: %s\n", a.c_str()); return 1; }
+    }
+    if (raw_dir.empty() || out_dir.empty()) { print_data_usage(); return 1; }
+
+    EvalPrepStats stats{};
+    Status st = prepare_eval_suite(raw_dir, out_dir, &stats);
+    if (!st.ok()) { std::fprintf(stderr, "[ERROR] %s\n", st.message.c_str()); return 1; }
+    std::printf("[OK] Eval suite -> %s | WikiText2=%llu B | HellaSwag=%llu | PIQA=%llu | ARC-E=%llu | ARC-C=%llu | C-Eval=%llu\n",
+                out_dir.c_str(),
+                static_cast<unsigned long long>(stats.wikitext2_bytes),
+                static_cast<unsigned long long>(stats.hellaswag_items),
+                static_cast<unsigned long long>(stats.piqa_items),
+                static_cast<unsigned long long>(stats.arc_easy_items),
+                static_cast<unsigned long long>(stats.arc_chal_items),
+                static_cast<unsigned long long>(stats.ceval_items));
+    return 0;
+}
+
+int cmd_data_inspect_parquet(int argc, char** argv) {
+    std::string input;
+    u32 preview = 1;
+    for (int i = 0; i < argc; ++i) {
+        const std::string a = argv[i];
+        if ((a == "--input" || a == "-i") && i + 1 < argc) input = argv[++i];
+        else if (a == "--preview" && i + 1 < argc) preview = static_cast<u32>(std::strtoul(argv[++i], nullptr, 10));
+    }
+    if (input.empty()) { print_data_usage(); return 1; }
+
+    ParquetFileSummary sum{};
+    Status st = inspect_parquet_file(input, sum);
+    if (!st.ok()) { std::fprintf(stderr, "[ERROR] %s\n", st.message.c_str()); return 1; }
+    std::printf("Parquet: %s | rows=%lld | row_groups=%zu | created_by=%s\n",
+                input.c_str(), static_cast<long long>(sum.num_rows),
+                sum.num_row_groups, sum.created_by.c_str());
+    for (size_t i = 0; i < sum.leaf_columns.size(); ++i) {
+        const char* codec = (i < sum.codecs.size()) ? sum.codecs[i].c_str() : "?";
+        std::printf("  col[%zu]: %-32s codec=%s\n", i, sum.leaf_columns[i].c_str(), codec);
+    }
+
+    if (preview > 0) {
+        u32 shown = 0;
+        st = read_parquet_rows(input, {}, [&](const ParquetRow& row) {
+            std::printf("--- row %u ---\n", shown);
+            for (const auto& kv : row.cols) {
+                if (!kv.second.list.empty()) {
+                    std::printf("  %s: [list len=%zu, first=\"%.80s\"]\n",
+                                kv.first.c_str(), kv.second.list.size(), kv.second.list[0].c_str());
+                } else {
+                    std::printf("  %s: \"%.120s\"\n", kv.first.c_str(), kv.second.scalar.c_str());
+                }
+            }
+            return ++shown < preview;
+        });
+        if (!st.ok()) { std::fprintf(stderr, "[ERROR] preview failed: %s\n", st.message.c_str()); return 1; }
+    }
+    return 0;
+}
+
+} // namespace
+
+int cmd_data(int argc, char** argv) {
+    if (argc < 1 || std::strcmp(argv[0], "-h") == 0 || std::strcmp(argv[0], "--help") == 0) {
+        print_data_usage();
+        return 0;
+    }
+    const std::string sub = argv[0];
+    if (sub == "clean")           return cmd_data_clean(argc - 1, argv + 1);
+    if (sub == "dedup")           return cmd_data_dedup(argc - 1, argv + 1);
+    if (sub == "mix")             return cmd_data_mix(argc - 1, argv + 1);
+    if (sub == "prepare-sft")     return cmd_data_prepare_sft(argc - 1, argv + 1);
+    if (sub == "prepare-dpo")     return cmd_data_prepare_dpo(argc - 1, argv + 1);
+    if (sub == "prepare-eval")    return cmd_data_prepare_eval(argc - 1, argv + 1);
+    if (sub == "inspect-parquet") return cmd_data_inspect_parquet(argc - 1, argv + 1);
+
+    std::fprintf(stderr, "[data] Unknown subcommand: %s\n", sub.c_str());
+    print_data_usage();
+    return 1;
+}
+
+} // namespace flint

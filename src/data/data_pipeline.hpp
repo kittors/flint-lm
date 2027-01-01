@@ -1,0 +1,194 @@
+#pragma once
+
+#include "flint/types.hpp"
+
+#include <string>
+#include <vector>
+
+namespace flint {
+
+// ============================================================================
+// 1. Multi-Threaded Cleaner Configuration & Funnel Telemetry
+// ============================================================================
+struct CleanConfig {
+    std::string source_name = "unknown";
+    std::string text_field  = "text";     // JSON/Parquet primary text column
+    std::string lang_hint   = "auto";     // auto | en | zh | code
+    u32 num_threads         = 0;          // 0 = auto
+    u64 min_bytes           = 120;        // Drop ultra-short fragments
+    u64 max_bytes           = 262144;     // Drop giant minified/dump blobs (>256 KiB)
+    u32 min_chars           = 40;         // Minimum Unicode codepoints
+    f64 max_symbol_ratio    = 0.35;       // Max non-alnum/non-CJK symbol fraction (relaxed for code)
+    f64 max_digit_ratio     = 0.40;       // Max digit fraction (tables/IDs)
+    f64 max_dup_line_ratio  = 0.35;       // Max duplicate line fraction
+    f64 max_ngram_rep_ratio = 0.25;       // Max repeated 5-gram token/char ratio
+    bool mask_pii           = true;       // Scrub emails, phone numbers, China ID numbers
+    u64 max_output_bytes    = 0;          // 0 = unlimited; cap total kept bytes per run
+    bool verbose            = true;
+};
+
+struct CleanStats {
+    std::string source_name;
+    u64 input_docs          = 0;
+    u64 input_bytes         = 0;
+    u64 kept_docs           = 0;
+    u64 kept_bytes          = 0;
+    u64 drop_empty_or_utf8  = 0;
+    u64 drop_too_short      = 0;
+    u64 drop_too_long       = 0;
+    u64 drop_symbol_digit   = 0;
+    u64 drop_boilerplate    = 0;
+    u64 drop_repetition     = 0;
+    u64 pii_redactions      = 0;
+    u64 docs_en             = 0;
+    u64 docs_zh             = 0;
+    u64 docs_code           = 0;
+    u64 docs_mixed          = 0;
+    f64 elapsed_sec         = 0.0;
+    f64 mb_per_sec          = 0.0;
+
+    f64 doc_keep_ratio() const noexcept {
+        return input_docs > 0 ? static_cast<f64>(kept_docs) / static_cast<f64>(input_docs) : 0.0;
+    }
+    f64 byte_keep_ratio() const noexcept {
+        return input_bytes > 0 ? static_cast<f64>(kept_bytes) / static_cast<f64>(input_bytes) : 0.0;
+    }
+};
+
+// Clean raw corpus files (.parquet, .jsonl, .json, .gz, .zst, .txt) into NUL-delimited .fdoc corpus
+Status run_cleaner(const std::vector<std::string>& input_paths,
+                   const std::string& output_fdoc,
+                   const CleanConfig& cfg,
+                   CleanStats* stats_out = nullptr);
+
+// Clean a single document in-place (exposed for unit tests); returns empty string if rejected
+// and sets reject_reason if non-null.
+bool clean_single_document(const std::string& raw,
+                           const CleanConfig& cfg,
+                           std::string& cleaned_out,
+                           u64& pii_count_out,
+                           int& reject_bucket_out,
+                           int& lang_bucket_out);
+
+// ============================================================================
+// 2. Two-Stage Deduplication (Exact 128-bit + SimHash 64-bit LSH) & Eval Decontamination
+// ============================================================================
+struct DedupConfig {
+    u32 num_threads           = 0;
+    bool enable_exact         = true;
+    bool enable_near_simhash  = true;
+    u32 simhash_max_hamming   = 3;       // Hamming distance <= 3 across 64-bit SimHash (4x16-bit bands)
+    std::vector<std::string> eval_decontam_paths; // Files whose 13-grams must never appear in train
+    bool verbose              = true;
+};
+
+struct DedupStats {
+    u64 input_docs          = 0;
+    u64 input_bytes         = 0;
+    u64 kept_docs           = 0;
+    u64 kept_bytes          = 0;
+    u64 drop_exact_dup      = 0;
+    u64 drop_near_simhash   = 0;
+    u64 drop_decontaminated = 0;
+    u64 eval_ngrams_indexed = 0;
+    f64 elapsed_sec         = 0.0;
+    f64 mb_per_sec          = 0.0;
+};
+
+Status run_dedup(const std::vector<std::string>& input_fdocs,
+                 const std::string& output_fdoc,
+                 const DedupConfig& cfg,
+                 DedupStats* stats_out = nullptr);
+
+// Exposed helpers for unit tests
+u64 compute_simhash64(const std::string& text);
+void compute_exact_hash128(const std::string& text, u64& hi, u64& lo);
+
+// ============================================================================
+// 3. Deterministic Corpus Mixer
+// ============================================================================
+struct MixSource {
+    std::string name;
+    std::string path;      // NUL-delimited .fdoc file
+    f64         weight = 1.0; // Target byte share weight
+    u64         max_bytes = 0; // Optional hard byte cap for this source (0 = derived from total)
+};
+
+struct MixConfig {
+    u64 target_total_bytes = 0; // 0 = take all documents respecting proportional weights
+    u64 seed               = 42;
+    bool verbose           = true;
+};
+
+struct MixSourceStat {
+    std::string name;
+    u64 available_docs  = 0;
+    u64 available_bytes = 0;
+    u64 selected_docs   = 0;
+    u64 selected_bytes  = 0;
+};
+
+struct MixStats {
+    std::vector<MixSourceStat> sources;
+    u64 total_docs  = 0;
+    u64 total_bytes = 0;
+    f64 elapsed_sec = 0.0;
+};
+
+Status run_mixer(const std::vector<MixSource>& sources,
+                 const std::string& output_fdoc,
+                 const MixConfig& cfg,
+                 MixStats* stats_out = nullptr);
+
+// ============================================================================
+// 4. Standardized Bilingual SFT / DPO / Eval Generators (100% Pure C++20)
+// ============================================================================
+struct SftPrepStats {
+    u64 input_records   = 0;
+    u64 kept_records    = 0;
+    u64 dropped_records = 0;
+    u64 dedup_dropped   = 0;
+    u64 total_turns     = 0;
+    u64 total_bytes     = 0;
+};
+
+struct DpoPrepStats {
+    u64 input_records   = 0;
+    u64 kept_records    = 0;
+    u64 dropped_records = 0;
+    u64 dedup_dropped   = 0;
+    u64 total_bytes     = 0;
+};
+
+struct EvalPrepStats {
+    u64 wikitext2_bytes = 0;
+    u64 hellaswag_items = 0;
+    u64 piqa_items      = 0;
+    u64 arc_easy_items  = 0;
+    u64 arc_chal_items  = 0;
+    u64 ceval_items     = 0;
+};
+
+// Normalize SlimOrca / COIG-CQIA / Hermes JSON-mode / ShareGPT files into standard ChatML JSONL:
+// {"messages":[{"role":"system|user|assistant","content":"..."}]}
+Status prepare_sft_dataset(const std::vector<std::string>& input_paths,
+                           const std::string& output_jsonl,
+                           u64 max_records = 0,
+                           u64 seed = 42,
+                           SftPrepStats* stats_out = nullptr);
+
+// Normalize DPO-En-Zh-20k / Intel orca_rlhf into standard DPO JSONL:
+// {"system":"...","prompt":"...","chosen":"...","rejected":"..."}
+Status prepare_dpo_dataset(const std::vector<std::string>& input_paths,
+                           const std::string& output_jsonl,
+                           u64 max_records = 0,
+                           u64 seed = 42,
+                           DpoPrepStats* stats_out = nullptr);
+
+// Convert raw WikiText-2 zip, PIQA zip, HellaSwag parquet, ARC-Easy/Challenge parquet,
+// and C-Eval parquets into clean pure-text/JSONL benchmark files in out_dir.
+Status prepare_eval_suite(const std::string& raw_eval_dir,
+                          const std::string& clean_eval_dir,
+                          EvalPrepStats* stats_out = nullptr);
+
+} // namespace flint

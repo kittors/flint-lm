@@ -1,0 +1,505 @@
+{
+  "schema_version": "1.0.0",
+  "project": "FlintLM",
+  "repository": "https://github.com/kittors/flint-lm",
+  "reproducibility": {
+    "zero_python_runtime": true,
+    "fetch_script": "scripts/01_fetch_data.sh",
+    "prepare_script": "scripts/02_prepare_corpus.sh",
+    "default_seed": 42,
+    "hf_endpoint_default": "https://huggingface.co",
+    "hf_endpoint_mirror_fallback": "https://hf-mirror.com",
+    "notes": "All datasets below are 100% public, non-gated, and directly downloadable via standard curl without login tokens. All cleaning, deduplication, 13-gram benchmark decontamination, BPE training, .fbin packing, and eval conversion run natively in pure C++20."
+  },
+  "tokenizer_contract": {
+    "format": "FLNTTOK1 (.ftok)",
+    "algorithm": "Byte-Level BPE (handcrafted UTF-8 pre-tokenizer, 3-digit chunking, incremental priority-queue merges)",
+    "vocab_size": 32768,
+    "special_tokens": [
+      {"id": 0, "piece": "<|endoftext|>"},
+      {"id": 1, "piece": "<|pad|>"},
+      {"id": 2, "piece": "<|im_start|>"},
+      {"id": 3, "piece": "<|im_end|>"},
+      {"id": 4, "piece": "<|system|>"},
+      {"id": 5, "piece": "<|user|>"},
+      {"id": 6, "piece": "<|assistant|>"},
+      {"id": 7, "piece": "<|reserved_7|>"}
+    ],
+    "raw_byte_token_range": [8, 263],
+    "learned_merge_token_range": [264, 32767],
+    "num_merges": 32504,
+    "train_corpus_mix": {
+      "total_bytes": 629268165,
+      "total_mib": 600.12,
+      "docs": 116575,
+      "weights": {"en_cosmopedia": 0.45, "zh_fineweb_edu": 0.45, "code_parrot": 0.10}
+    },
+    "measured_performance_24c": {
+      "train_pretok_sec": 8.08,
+      "train_merge_sec": 10.24,
+      "train_total_sec": 18.97,
+      "encode_throughput_en_val_mb_s": 411.26,
+      "encode_throughput_code_64m_mb_s": 389.39,
+      "encode_throughput_125m_full_mb_s": 278.14,
+      "encode_throughput_zh_val_mb_s": 134.09,
+      "compression": {
+        "en_val_bytes_per_tok": 4.149,
+        "en_val_chars_per_tok": 4.126,
+        "zh_val_bytes_per_tok": 4.188,
+        "zh_val_chars_per_tok": 1.470,
+        "code_bytes_per_tok": 2.960,
+        "code_chars_per_tok": 2.959,
+        "wikitext2_bytes_per_tok": 3.561,
+        "pretrain_125m_bytes_per_tok": 4.251,
+        "pretrain_320m_bytes_per_tok": 4.006,
+        "anneal_hq_bytes_per_tok": 4.192
+      },
+      "lossless_roundtrip_verified": true
+    },
+    "artifact": {
+      "filename": "tokenizer/flint_bpe_32k.ftok",
+      "sha256": "1cbccfde59217fa9dc4ee4b4b66825d068d3862d77143968b77cae090aa5e118"
+    }
+  },
+  "cleaning_and_dedup_rules": {
+    "cleaner": {
+      "utf8_validation": "Strict UTF-8 decode & repair; strip NUL/C0 controls/BOM/zero-width; drop docs with >5% invalid bytes",
+      "length_bounds_bytes": [120, 262144],
+      "min_unicode_codepoints": 40,
+      "max_symbol_ratio": {"prose": 0.35, "code": 0.55},
+      "max_digit_ratio": {"prose": 0.40, "code": 0.45},
+      "max_dup_line_ratio": 0.35,
+      "max_24byte_shingle_rep_ratio": 0.25,
+      "max_char_run": 64,
+      "boilerplate_filtering": "Cookie/JS banners, 404/403 pages, excessive URL density (>35%), Chinese scraping disclaimers",
+      "pii_redaction": "Mask email -> <EMAIL>, CN 11-digit mobile -> <PHONE>, CN 18-digit ID -> <ID_NUM> (disabled for code)"
+    },
+    "deduplication": {
+      "stage1_exact": "128-bit SplitMix canonical hash (lowercased & whitespace-collapsed)",
+      "stage2_near": "64-bit SimHash over 9-byte sliding shingles + 4x16-bit Band LSH (100% recall for Hamming <= 3)",
+      "stage3_decontamination": "13-gram word/CJK fingerprint index over all clean eval benchmarks (1,267,562 eval 13-grams indexed)"
+    }
+  },
+  "sources": {
+    "pretrain": [
+      {
+        "id": "en_fineweb_edu",
+        "name": "HuggingFaceFW/fineweb-edu (sample/10BT)",
+        "language": "en",
+        "license": "ODC-BY-1.0",
+        "format": "parquet (SNAPPY)",
+        "text_field": "text",
+        "presets": ["320m"],
+        "files": [
+          {
+            "path": "raw/en_fineweb_edu/000_00000.parquet",
+            "url": "https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu/resolve/main/sample/10BT/000_00000.parquet",
+            "bytes": 2152819114,
+            "sha256": "b1ba7b2ce4cb5ea6ef42dca40263eabb85f37700d01693a68e9b30a31d78e871"
+          },
+          {
+            "path": "raw/en_fineweb_edu/001_00000.parquet",
+            "url": "https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu/resolve/main/sample/10BT/001_00000.parquet",
+            "bytes": 2152222432,
+            "sha256": "3fcf2dc69cd52503986276d3d2d26a8c356d0f2ea28a0de4fdbda8cf87755693"
+          }
+        ],
+        "funnel_stats": {
+          "input_docs": 1455000,
+          "input_bytes": 6942037359,
+          "clean_kept_docs": 1454584,
+          "clean_kept_bytes": 6888403650,
+          "pii_redactions": 30609,
+          "dedup_exact_dropped": 7849,
+          "dedup_simhash_dropped": 737,
+          "decontam_dropped": 440,
+          "final_docs": 1445558,
+          "final_bytes": 6842415592,
+          "clean_mb_s": 220.46,
+          "dedup_mb_s": 221.21
+        }
+      },
+      {
+        "id": "en_cosmopedia",
+        "name": "HuggingFaceTB/smollm-corpus (cosmopedia-v2)",
+        "language": "en",
+        "license": "ODC-BY-1.0",
+        "format": "parquet (SNAPPY)",
+        "text_field": "text",
+        "presets": ["125m", "320m", "anneal"],
+        "files": [
+          {
+            "path": "raw/en_cosmopedia/train-00000.parquet",
+            "url": "https://huggingface.co/datasets/HuggingFaceTB/smollm-corpus/resolve/main/cosmopedia-v2/train-00000-of-00104.parquet",
+            "bytes": 1174424341,
+            "sha256": "5a25721146377d6e7f288c244e991df93e672b8cc3e535fd4aac5da4cdb1491d"
+          }
+        ],
+        "funnel_stats": {
+          "input_docs": 376289,
+          "input_bytes": 1411005461,
+          "clean_kept_docs": 373995,
+          "clean_kept_bytes": 1399377215,
+          "pii_redactions": 236,
+          "dedup_exact_dropped": 555,
+          "dedup_simhash_dropped": 1466,
+          "decontam_dropped": 6,
+          "final_docs": 371968,
+          "final_bytes": 1390697043,
+          "clean_mb_s": 246.42,
+          "dedup_mb_s": 258.05
+        }
+      },
+      {
+        "id": "zh_fineweb_edu",
+        "name": "opencsg/Fineweb-Edu-Chinese-V2.1 (score 4_5)",
+        "language": "zh",
+        "license": "Apache-2.0",
+        "format": "parquet (SNAPPY)",
+        "text_field": "text",
+        "presets": ["125m (000000..000059)", "320m (000000..000299)", "anneal"],
+        "url_pattern": "https://huggingface.co/datasets/opencsg/Fineweb-Edu-Chinese-V2.1/resolve/main/4_5/{000000..000299}.parquet",
+        "shard_count": 300,
+        "boundary_checksums": [
+          {
+            "path": "raw/zh_fineweb_edu/000000.parquet",
+            "bytes": 8743753,
+            "sha256": "c6662fb9188c96b2a1430e187ff446e933b15129e631932a6f8b04c06737169e"
+          },
+          {
+            "path": "raw/zh_fineweb_edu/000299.parquet",
+            "bytes": 9024216,
+            "sha256": "dbafd43e9de0c6d66b61df28aa2fea8d9839e8f56b52a7f02aafa9f7a0e70f13"
+          }
+        ],
+        "funnel_stats_125m_60shards": {
+          "input_docs": 107734,
+          "input_bytes": 910290024,
+          "clean_kept_docs": 107465,
+          "clean_kept_bytes": 902469540,
+          "pii_redactions": 2127,
+          "dedup_exact_dropped": 7,
+          "dedup_simhash_dropped": 922,
+          "decontam_dropped": 94,
+          "final_docs": 106442,
+          "final_bytes": 890815170
+        },
+        "funnel_stats_320m_300shards": {
+          "input_docs": 538664,
+          "input_bytes": 4551695141,
+          "clean_kept_docs": 537200,
+          "clean_kept_bytes": 4514507877,
+          "pii_redactions": 11019,
+          "dedup_exact_dropped": 164,
+          "dedup_simhash_dropped": 13195,
+          "decontam_dropped": 462,
+          "final_docs": 523379,
+          "final_bytes": 4367984741,
+          "clean_mb_s": 237.63,
+          "dedup_mb_s": 178.09
+        }
+      },
+      {
+        "id": "zh_skypile",
+        "name": "Skywork/SkyPile-150B",
+        "language": "zh",
+        "license": "Skywork Community Open-Source License",
+        "format": "jsonl",
+        "text_field": "text",
+        "presets": ["320m"],
+        "files": [
+          {
+            "path": "raw/zh_skypile/2020-40_zh_head_0000.jsonl",
+            "url": "https://huggingface.co/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_head_0000.jsonl",
+            "bytes": 1334498606,
+            "sha256": "e4fbc97c5697c66b6f50732cf2c05a5e31d7247c6890ef310b83215bfcc4b8a7"
+          }
+        ],
+        "funnel_stats": {
+          "input_docs": 468550,
+          "input_bytes": 1323853591,
+          "clean_kept_docs": 466648,
+          "clean_kept_bytes": 1317189333,
+          "pii_redactions": 9132,
+          "dedup_exact_dropped": 38170,
+          "dedup_simhash_dropped": 2808,
+          "decontam_dropped": 35,
+          "final_docs": 425635,
+          "final_bytes": 1194994382,
+          "clean_mb_s": 290.20,
+          "dedup_mb_s": 182.25
+        }
+      },
+      {
+        "id": "code_parrot",
+        "name": "codeparrot/codeparrot-clean",
+        "language": "code (Python)",
+        "license": "Permissive Open-Source Code (per-repo MIT/BSD/Apache)",
+        "format": "json.gz",
+        "text_field": "content",
+        "presets": ["125m (shard 1)", "320m (shards 1..3)", "anneal"],
+        "files": [
+          {
+            "path": "raw/code_parrot/file-000000000001.json.gz",
+            "url": "https://huggingface.co/datasets/codeparrot/codeparrot-clean/resolve/main/file-000000000001.json.gz",
+            "bytes": 246127841,
+            "sha256": "3726a0239b5cb7d0ef3ea36886c533d0becc7404217763015559edb546d53c94"
+          },
+          {
+            "path": "raw/code_parrot/file-000000000002.json.gz",
+            "url": "https://huggingface.co/datasets/codeparrot/codeparrot-clean/resolve/main/file-000000000002.json.gz",
+            "bytes": 247721570,
+            "sha256": "90a573501de640c3e0e6f1b3508306febc96faf6061bb33c67894c168a1879c6"
+          },
+          {
+            "path": "raw/code_parrot/file-000000000003.json.gz",
+            "url": "https://huggingface.co/datasets/codeparrot/codeparrot-clean/resolve/main/file-000000000003.json.gz",
+            "bytes": 246893081,
+            "sha256": "ac36d12d37c1dc8ee8d3b8f0eae93966ae73482ef725615bb1a715802ddd4dd4"
+          }
+        ],
+        "funnel_stats_320m_3shards": {
+          "input_docs": 300000,
+          "input_bytes": 3096875512,
+          "clean_kept_docs": 249112,
+          "clean_kept_bytes": 2132733077,
+          "pii_redactions": 0,
+          "dedup_exact_dropped": 2384,
+          "dedup_simhash_dropped": 8025,
+          "decontam_dropped": 0,
+          "final_docs": 238703,
+          "final_bytes": 1999068360,
+          "clean_mb_s": 175.11,
+          "dedup_mb_s": 261.51
+        }
+      }
+    ],
+    "validation_holdout": [
+      {
+        "id": "en_val_c4",
+        "name": "allenai/c4 (en validation shard 0)",
+        "language": "en",
+        "license": "ODC-BY-1.0",
+        "url": "https://huggingface.co/datasets/allenai/c4/resolve/main/en/c4-validation.00000-of-00008.json.gz",
+        "bytes": 40471190,
+        "sha256": "1f25b6af12da84115301d4ee93ea5246c8fea5bb4a2008472794d95b917cc97f",
+        "output_fbin": "tokenized/en_val.fbin",
+        "output_tokens": 16185825,
+        "output_sha256": "afa9aebc38375458d267462a693cb50c8481c7e7b265244305ff51ebe2caaf5a"
+      },
+      {
+        "id": "zh_val_fineweb_edu",
+        "name": "opencsg/Fineweb-Edu-Chinese-V2.1 (4_5 tail shards 000995..000999, disjoint from train)",
+        "language": "zh",
+        "license": "Apache-2.0",
+        "url_pattern": "https://huggingface.co/datasets/opencsg/Fineweb-Edu-Chinese-V2.1/resolve/main/4_5/{000995..000999}.parquet",
+        "boundary_checksums": [
+          {"path": "raw/zh_fineweb_edu_val/000995.parquet", "sha256": "0870f909a202c02f25b62f7bb6b45254826b6419738b85be23887972925f5934"},
+          {"path": "raw/zh_fineweb_edu_val/000999.parquet", "sha256": "88cb50db171ae1a3d5faf3d8b0e39e05fd055ad914ef5c3fb2d8bf9bd6b212a5"}
+        ],
+        "output_fbin": "tokenized/zh_val.fbin",
+        "output_tokens": 17803275,
+        "output_sha256": "150865ef35ba62a4155250e85049e90c102d6ef4b4d90537f9f147ac681525fa"
+      }
+    ],
+    "sft": [
+      {
+        "id": "coig_cqia",
+        "name": "m-a-p/COIG-CQIA",
+        "language": "zh",
+        "license": "Apache-2.0",
+        "url": "https://huggingface.co/datasets/m-a-p/COIG-CQIA/resolve/main/COIG-CQIA-full.jsonl",
+        "bytes": 149472971,
+        "sha256": "f2a6a758362b7fa5d5c29c9ae0946f2fbf8c9318b6fb48c0e62f8b774d8ff518",
+        "selected_records": 43488
+      },
+      {
+        "id": "hermes_json_mode",
+        "name": "NousResearch/hermes-function-calling-v1 (JSON Schema & Function Calling)",
+        "language": "en+json",
+        "license": "Apache-2.0",
+        "files": [
+          {
+            "url": "https://huggingface.co/datasets/NousResearch/hermes-function-calling-v1/resolve/main/json-mode-singleturn.json",
+            "bytes": 2953007,
+            "sha256": "c07b20b7e88afc9cde0cf8c92e50ad150861ba2e35f4c82eb85999aba7182f4a"
+          },
+          {
+            "url": "https://huggingface.co/datasets/NousResearch/hermes-function-calling-v1/resolve/main/json-mode-agentic.json",
+            "bytes": 5019263,
+            "sha256": "7343a1ce0b3c1e894978fc15bb79c695a925f835c91a81786bf59e7379eb5da2"
+          },
+          {
+            "url": "https://huggingface.co/datasets/NousResearch/hermes-function-calling-v1/resolve/main/func-calling-singleturn.json",
+            "bytes": 17793686,
+            "sha256": "fb2df9fe3f295dfd65b223c2dbf04d6b90006357d737f8f8927749f0bea09527"
+          }
+        ],
+        "selected_records": 3812
+      },
+      {
+        "id": "slimorca",
+        "name": "Open-Orca/SlimOrca (60k deterministic sample)",
+        "language": "en",
+        "license": "MIT",
+        "url": "https://huggingface.co/datasets/Open-Orca/SlimOrca/resolve/main/oo-labeled_correct.gpt4.sharegpt.jsonl",
+        "bytes": 985501644,
+        "sha256": "2e466b7421466f858e355fc939ebbae49ea2f35129726929c23a45fb56157e0f",
+        "selected_records": 60000
+      }
+    ],
+    "dpo": [
+      {
+        "id": "dpo_en_zh_20k",
+        "name": "llamafactory/DPO-En-Zh-20k",
+        "language": "en+zh",
+        "license": "Apache-2.0",
+        "files": [
+          {
+            "url": "https://huggingface.co/datasets/llamafactory/DPO-En-Zh-20k/resolve/main/dpo_en.json",
+            "bytes": 51197315,
+            "sha256": "4585f4b130cd8e3553fa26cf8bcdada651ee73e0ec29f5ea186cf360b60cea28"
+          },
+          {
+            "url": "https://huggingface.co/datasets/llamafactory/DPO-En-Zh-20k/resolve/main/dpo_zh.json",
+            "bytes": 28659101,
+            "sha256": "919c5109f550ac8ef8941a23b37712d4f9ec5a8b3eb4ae6867862bf47f278715"
+          }
+        ]
+      },
+      {
+        "id": "intel_orca_dpo",
+        "name": "Intel/orca_dpo_pairs",
+        "language": "en",
+        "license": "Apache-2.0",
+        "url": "https://huggingface.co/datasets/Intel/orca_dpo_pairs/resolve/main/orca_rlhf.jsonl",
+        "bytes": 36310081,
+        "sha256": "ccfb85f1dc86bb7a016db1f3e96ccc74d3f28dc9bd4bd65a1f861c2773e0848f"
+      }
+    ],
+    "eval": [
+      {
+        "id": "wikitext2",
+        "name": "WikiText-2-raw-v1",
+        "license": "CC-BY-SA-3.0",
+        "url": "https://huggingface.co/datasets/ggml-org/ci/resolve/main/wikitext-2-raw-v1.zip",
+        "sha256": "ef7edb566e3e2b2d31b29c1fdb0c89a4cc683597484c3dc2517919c615435a11",
+        "output": "eval/clean/wikitext2_test.txt",
+        "output_fbin": "tokenized/wikitext2_test.fbin",
+        "tokens": 362404,
+        "fbin_sha256": "227486f78108d3ecc3b875c1d3bf8d4e8ee3c27e91932baf1682c4fdef532904"
+      },
+      {
+        "id": "hellaswag",
+        "name": "Rowan/hellaswag (validation)",
+        "license": "MIT",
+        "url": "https://huggingface.co/datasets/Rowan/hellaswag/resolve/main/data/validation-00000-of-00001.parquet",
+        "sha256": "899813071e1e95efafec90f856e1987d2150fa4d020fc005df6962c259f660cd",
+        "output": "eval/clean/hellaswag_val.jsonl",
+        "items": 10042
+      },
+      {
+        "id": "piqa",
+        "name": "PhysicalIQA (dev)",
+        "license": "AFL-3.0",
+        "url": "https://storage.googleapis.com/ai2-mosaic/public/physicaliqa/physicaliqa-train-dev.zip",
+        "sha256": "54d32a04f59a7e354396f321723c8d7ec35cc6b08506563d8d1ffcc15ce98ddd",
+        "output": "eval/clean/piqa_dev.jsonl",
+        "items": 1838
+      },
+      {
+        "id": "arc_easy",
+        "name": "allenai/ai2_arc (ARC-Easy test)",
+        "license": "CC-BY-SA-4.0",
+        "url": "https://huggingface.co/datasets/allenai/ai2_arc/resolve/main/ARC-Easy/test-00000-of-00001.parquet",
+        "sha256": "4160597d618ae851c7eb04e281574f3f654776216ac6b6641588d64527b47177",
+        "output": "eval/clean/arc_easy_test.jsonl",
+        "items": 2376
+      },
+      {
+        "id": "arc_challenge",
+        "name": "allenai/ai2_arc (ARC-Challenge test)",
+        "license": "CC-BY-SA-4.0",
+        "url": "https://huggingface.co/datasets/allenai/ai2_arc/resolve/main/ARC-Challenge/test-00000-of-00001.parquet",
+        "sha256": "62f03257e737aed263f55c6abf87c7bb0028a44a6bdd2a26eb1279eb42c1d1e9",
+        "output": "eval/clean/arc_challenge_test.jsonl",
+        "items": 1172
+      },
+      {
+        "id": "ceval_subset",
+        "name": "ceval/ceval-exam (10 representative subjects val)",
+        "license": "CC-BY-NC-SA-4.0",
+        "subjects": [
+          "college_physics", "computer_architecture", "computer_network",
+          "high_school_chinese", "high_school_history", "law", "logic",
+          "middle_school_biology", "middle_school_geography", "operating_system"
+        ],
+        "output": "eval/clean/ceval_val.jsonl",
+        "items": 196
+      }
+    ]
+  },
+  "packaged_outputs": {
+    "pretrain_125m_train": {
+      "path": "tokenized/pretrain_125m_train.fbin",
+      "docs": 527448,
+      "tokens": 634717313,
+      "bytes_on_disk": 1269434690,
+      "compression_bytes_per_tok": 4.251,
+      "domain_mix_bytes_pct": {"en_cosmopedia": 51.6, "zh_fineweb_edu": 33.0, "code_parrot": 15.4},
+      "sha256": "132084ff724535314ed88cf7ce376c1c24e3d91f43b56da2353eac5a964dc12f"
+    },
+    "pretrain_320m_train": {
+      "path": "tokenized/pretrain_320m_train.fbin",
+      "docs": 3005243,
+      "tokens": 3943305197,
+      "bytes_on_disk": 7886610458,
+      "compression_bytes_per_tok": 4.006,
+      "domain_mix_bytes_pct": {
+        "en_fineweb_edu": 43.3,
+        "en_cosmopedia": 8.8,
+        "zh_fineweb_edu": 27.7,
+        "zh_skypile": 7.6,
+        "code_parrot": 12.7
+      },
+      "total_funnel_summary": {
+        "raw_docs": 3138503,
+        "raw_bytes": 17325467064,
+        "after_clean_docs": 3081539,
+        "after_clean_bytes": 16252211152,
+        "clean_dropped_docs": 56964,
+        "clean_pii_redactions": 50996,
+        "dedup_exact_dropped": 49122,
+        "dedup_simhash_dropped": 26231,
+        "decontam_13gram_dropped": 943,
+        "final_docs": 3005243,
+        "final_bytes_excl_nul": 15795160118
+      },
+      "sha256": "2cb2a83230d1ca15d0f6306104c9cd4f32a5e182dc9ee89afb956bca66ac9f1e"
+    },
+    "anneal_hq": {
+      "path": "tokenized/anneal_hq.fbin",
+      "docs": 390884,
+      "tokens": 512343565,
+      "bytes_on_disk": 1024687194,
+      "compression_bytes_per_tok": 4.192,
+      "domain_mix_bytes_pct": {"en_cosmopedia": 42.0, "zh_fineweb_edu": 43.0, "code_parrot": 15.0},
+      "sha256": "f344a202390f6064c8683320a0e16633912c3b79b60a82472c6c39a38bf650e4"
+    },
+    "sft_train": {
+      "path": "sft/clean/sft_train.jsonl",
+      "records": 107300,
+      "turns": 274569,
+      "size_mib": 238.57,
+      "composition": {"coig_cqia_zh": 43488, "hermes_json_mode": 3812, "slimorca_en": 60000},
+      "sha256": "75fefbbdad7bb6eedd4f53e7750568c26d9518e67d8d41d2e9017ed673496b55"
+    },
+    "dpo_train": {
+      "path": "dpo/clean/dpo_train.jsonl",
+      "records": 28691,
+      "size_mib": 86.97,
+      "composition": "llamafactory/DPO-En-Zh-20k (EN+ZH) + Intel/orca_dpo_pairs (EN)",
+      "sha256": "e6958ba6aa7484100647abf802b79cc674fe0c56b49060b8c69079789c7a0bda"
+    }
+  }
+}
