@@ -302,6 +302,37 @@ void test_sft_dpo_standardizers(const std::string& tmpdir) {
     flint::DpoPrepStats pstats{};
     CHECK(flint::prepare_dpo_dataset({dpo_in}, dpo_out, 0, 42, &pstats).ok(), "DPO prep should succeed");
     CHECK(pstats.kept_records == 1 && pstats.dropped_records == 1, "DPO prep should keep 1 valid pair and drop identical pair");
+
+    // Test SFT-HQ builder (strict JSON validation, InstructIE bilingual extraction, Firefly summary/sentiment)
+    const std::string jt_in = tmpdir + "/jt.json";
+    {
+        std::ofstream ofs(jt_in, std::ios::binary);
+        ofs << R"([{"query":"Give city info","schema":"{\"type\":\"object\"}","response":"```json\n{\"city\": \"Tokyo\", \"country\": \"Japan\"}\n```"},
+                   {"query":"Bad json","schema":"{}","response":"not a json object"}])";
+    }
+    const std::string ie_zh_in = tmpdir + "/ie_zh.json";
+    {
+        std::ofstream ofs(ie_zh_in, std::ios::binary);
+        ofs << R"({"input":"清华大学位于北京市海淀区，创建于1911年。","relation":[{"head":"清华大学","relation":"位于","tail":"北京市"},{"head":"清华大学","relation":"创建时间","tail":"1911年"}]})" << "\n";
+    }
+    const std::string ff_in = tmpdir + "/ff.jsonl";
+    {
+        std::ofstream ofs(ff_in, std::ios::binary);
+        ofs << R"({"kind":"Summary","input":"请总结这段新闻：今天上海发布了新一代开源工业编译器，大幅提升研发效率。","target":"上海发布新一代开源工业编译器。"})" << "\n";
+        ofs << R"({"kind":"SentimentAnalyze","input":"判断下面评论情感：\n这家餐厅服务热情，菜品新鲜美味，非常推荐！","target":"积极"})" << "\n";
+        ofs << R"({"kind":"Couplet","input":"上联：春风吹绿柳","target":"下联：瑞雪兆丰年"})" << "\n";
+    }
+    flint::SftHqConfig hcfg;
+    hcfg.json_training_paths = {jt_in};
+    hcfg.instructie_zh_paths = {ie_zh_in};
+    hcfg.firefly_paths       = {ff_in};
+    flint::SftHqStats hstats{};
+    const std::string hq_out = tmpdir + "/sft_hq.jsonl";
+    CHECK(flint::prepare_sft_hq_dataset(hcfg, hq_out, &hstats).ok(), "SFT-HQ builder should succeed");
+    CHECK(hstats.kept_json_training == 1 && hstats.dropped_invalid_json == 1, "SFT-HQ must keep valid JSON and drop broken JSON");
+    CHECK(hstats.kept_instructie_zh == 1, "SFT-HQ must convert grounded InstructIE triple into flat JSON");
+    CHECK(hstats.kept_firefly_zh == 1 && hstats.kept_firefly_json == 1, "SFT-HQ must keep Summary + Sentiment JSON and drop Couplet");
+    CHECK(hstats.total_json_strict == 3 && hstats.total_kept == 4, "SFT-HQ total and strict JSON counts must match");
 }
 
 } // namespace

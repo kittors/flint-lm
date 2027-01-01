@@ -143,6 +143,18 @@ if [[ "$PRESET" == "320m" || "$PRESET" == "all" ]]; then
      "$DATA_DIR/raw/code_parrot/file-000000000003.json.gz" &
   seq 60 299 | xargs -P "$JOBS" -I {} bash -c \
     "i=\$(printf '%06d' {}); dl \"$HF_ENDPOINT/datasets/opencsg/Fineweb-Edu-Chinese-V2.1/resolve/main/4_5/\${i}.parquet\" \"$DATA_DIR/raw/zh_fineweb_edu/\${i}.parquet\"" &
+
+  echo "=== [6b/6] High-Density 320M Bilingual SFT & Strict JSON Schema Datasets ==="
+  dl "$HF_ENDPOINT/datasets/ChristianAzinn/json-training/resolve/main/json-training.json" \
+     "$DATA_DIR/sft/raw/json_training_1.json" &
+  dl "$HF_ENDPOINT/datasets/ChristianAzinn/json-training/resolve/main/json-training-2.json" \
+     "$DATA_DIR/sft/raw/json_training_2.json" &
+  dl "$HF_ENDPOINT/datasets/zjunlp/InstructIE/resolve/main/train_zh.json" \
+     "$DATA_DIR/sft/raw/instructie_zh.json" &
+  dl "$HF_ENDPOINT/datasets/zjunlp/InstructIE/resolve/main/train_en.json" \
+     "$DATA_DIR/sft/raw/instructie_en.json" &
+  dl "$HF_ENDPOINT/datasets/YeungNLP/firefly-train-1.1M/resolve/main/firefly-train-1.1M.jsonl" \
+     "$DATA_DIR/sft/raw/firefly_1.1m.jsonl" &
   wait
 fi
 

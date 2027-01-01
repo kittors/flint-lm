@@ -339,13 +339,64 @@
       },
       {
         "id": "slimorca",
-        "name": "Open-Orca/SlimOrca (60k deterministic sample)",
+        "name": "Open-Orca/SlimOrca (60k deterministic sample for 125m; 18k concise for 320m_hq)",
         "language": "en",
         "license": "MIT",
         "url": "https://huggingface.co/datasets/Open-Orca/SlimOrca/resolve/main/oo-labeled_correct.gpt4.sharegpt.jsonl",
         "bytes": 985501644,
         "sha256": "2e466b7421466f858e355fc939ebbae49ea2f35129726929c23a45fb56157e0f",
         "selected_records": 60000
+      },
+      {
+        "id": "json_training",
+        "name": "ChristianAzinn/json-training (Strict JSON Schema Compliance)",
+        "language": "en+json",
+        "license": "Apache-2.0",
+        "presets": ["320m_hq"],
+        "files": [
+          {
+            "url": "https://huggingface.co/datasets/ChristianAzinn/json-training/resolve/main/json-training.json",
+            "bytes": 22121813,
+            "sha256": "ced146395ae6e5be6a6c0f94ebe0d8392b4f4bd3fb59de86d8917e201bcbbc7d"
+          },
+          {
+            "url": "https://huggingface.co/datasets/ChristianAzinn/json-training/resolve/main/json-training-2.json",
+            "bytes": 22712478,
+            "sha256": "e7f69a12509bf9c80d045e119915fd5ca32c74f9b457e77da5a8cb513b287b0f"
+          }
+        ],
+        "selected_records": 6000
+      },
+      {
+        "id": "instructie_bilingual",
+        "name": "zjunlp/InstructIE (Bilingual ZH/EN Information Extraction -> Strict Flat-KV JSON)",
+        "language": "zh+en+json",
+        "license": "Open Academic Research Dataset (arXiv:2305.11527)",
+        "presets": ["320m_hq"],
+        "files": [
+          {
+            "url": "https://huggingface.co/datasets/zjunlp/InstructIE/resolve/main/train_zh.json",
+            "bytes": 400633488,
+            "sha256": "c6dba11be6a3a6f1eb2957f6d970772a1db7b81411eb8b26fbe6e09aabff7abc"
+          },
+          {
+            "url": "https://huggingface.co/datasets/zjunlp/InstructIE/resolve/main/train_en.json",
+            "bytes": 462993325,
+            "sha256": "25b395d7893dbb8240751161bd321049e05dffad3f8ac18c3c2b267453d58079"
+          }
+        ],
+        "selected_records": {"zh": 9000, "en": 6500}
+      },
+      {
+        "id": "firefly_1_1m",
+        "name": "YeungNLP/firefly-train-1.1M (Curated Practical Summary/MRC/Rewrite/Translation + Sentiment JSON)",
+        "language": "zh+json",
+        "license": "Open-Source Community Dataset (YeungNLP/Firefly)",
+        "presets": ["320m_hq"],
+        "url": "https://huggingface.co/datasets/YeungNLP/firefly-train-1.1M/resolve/main/firefly-train-1.1M.jsonl",
+        "bytes": 1171119212,
+        "sha256": "31866264531f849b3eddd5a8bc51e6e611226425654188ac05c94fd283a658c7",
+        "selected_records": {"zh_practical": 18000, "sentiment_json": 3500}
       }
     ],
     "dpo": [
@@ -494,12 +545,39 @@
       "composition": {"coig_cqia_zh": 43488, "hermes_json_mode": 3812, "slimorca_en": 60000},
       "sha256": "75fefbbdad7bb6eedd4f53e7750568c26d9518e67d8d41d2e9017ed673496b55"
     },
+    "sft_320m_hq": {
+      "path": "sft/clean/sft_320m_hq.jsonl",
+      "records": 91453,
+      "turns": 211077,
+      "size_mib": 113.02,
+      "strict_rfc8259_json_records": 27453,
+      "strict_json_share_pct": 30.0,
+      "filtered_out": {"quality_or_length_or_refusal": 18260, "invalid_json": 5981, "dedup": 908},
+      "composition": {
+        "coig_cqia_zh": 28000,
+        "firefly_zh_practical": 18000,
+        "firefly_sentiment_json": 3500,
+        "hermes_strict_json": 2453,
+        "json_training_schema": 6000,
+        "instructie_zh_json": 9000,
+        "instructie_en_json": 6500,
+        "slimorca_en_concise": 18000
+      },
+      "sha256": "e999c6c40fdac5eef81950e2a58c94925c5428e30ed818080e7be41f92873734"
+    },
     "dpo_train": {
       "path": "dpo/clean/dpo_train.jsonl",
       "records": 28691,
       "size_mib": 86.97,
       "composition": "llamafactory/DPO-En-Zh-20k (EN+ZH) + Intel/orca_dpo_pairs (EN)",
       "sha256": "e6958ba6aa7484100647abf802b79cc674fe0c56b49060b8c69079789c7a0bda"
+    },
+    "dpo_320m_balanced": {
+      "path": "dpo/clean/dpo_320m_balanced.jsonl",
+      "records": 19452,
+      "size_mib": 56.88,
+      "composition": "1:1 ZH/EN balanced (9,726 ZH from DPO-En-Zh-20k + 9,726 EN from DPO-En-Zh-20k & Intel orca_dpo_pairs)",
+      "sha256": "24d2ed135cfffa2b3558f67320fe7beaf53a65f6fda877b58d6a88453ff44cef"
     }
   }
 }

@@ -185,6 +185,58 @@ Status prepare_dpo_dataset(const std::vector<std::string>& input_paths,
                            u64 seed = 42,
                            DpoPrepStats* stats_out = nullptr);
 
+// Balanced 1:1 ZH/EN DPO generator (prevents English drift on bilingual small models)
+Status prepare_dpo_balanced_dataset(const std::vector<std::string>& zh_paths,
+                                    const std::vector<std::string>& en_paths,
+                                    const std::string& output_jsonl,
+                                    u64 max_per_lang = 0,
+                                    u64 seed = 42,
+                                    DpoPrepStats* stats_out = nullptr);
+
+// High-density bilingual SFT builder for Flint-320M:
+// Strengthens Chinese QA, summarization/rewriting, and strict bilingual JSON Schema extraction.
+struct SftHqConfig {
+    std::vector<std::string> coig_paths;
+    std::vector<std::string> firefly_paths;
+    std::vector<std::string> hermes_json_paths;
+    std::vector<std::string> json_training_paths;
+    std::vector<std::string> instructie_zh_paths;
+    std::vector<std::string> instructie_en_paths;
+    std::vector<std::string> slimorca_paths;
+    u64 max_coig              = 30000;
+    u64 max_firefly_zh        = 18000;
+    u64 max_firefly_json_sent = 3000;
+    u64 max_hermes_json       = 3000;
+    u64 max_json_training     = 6000;
+    u64 max_instructie_zh     = 8000;
+    u64 max_instructie_en     = 6000;
+    u64 max_slimorca          = 18000;
+    u64 max_record_bytes      = 4800;
+    u64 seed                  = 42;
+};
+
+struct SftHqStats {
+    u64 kept_coig_zh          = 0;
+    u64 kept_firefly_zh       = 0;
+    u64 kept_firefly_json     = 0;
+    u64 kept_hermes_json      = 0;
+    u64 kept_json_training    = 0;
+    u64 kept_instructie_zh    = 0;
+    u64 kept_instructie_en    = 0;
+    u64 kept_slimorca_en      = 0;
+    u64 dropped_quality       = 0;
+    u64 dropped_invalid_json  = 0;
+    u64 dropped_dedup         = 0;
+    u64 total_kept            = 0;
+    u64 total_json_strict     = 0;
+    u64 total_turns           = 0;
+    u64 total_bytes           = 0;
+};
+
+Status prepare_sft_hq_dataset(const SftHqConfig& cfg,
+                              const std::string& output_jsonl,
+                              SftHqStats* stats_out = nullptr);
+
 // Convert raw WikiText-2 zip, PIQA zip, HellaSwag parquet, ARC-Easy/Challenge parquet,
 // and C-Eval parquets into clean pure-text/JSONL benchmark files in out_dir.
 Status prepare_eval_suite(const std::string& raw_eval_dir,

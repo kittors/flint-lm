@@ -81,6 +81,34 @@ rm -f "$DATA_DIR/sft/clean/_slimorca_60k.jsonl"
   --output "$DATA_DIR/dpo/clean/dpo_train.jsonl" \
   --seed "$SEED"
 
+if [[ "$PRESET" == "320m" || "$PRESET" == "all" ]]; then
+  echo "=== [2b/7] Build High-Density Bilingual SFT-HQ & 1:1 Balanced DPO for Flint-320M ==="
+  SFT_HQ_ARGS=(
+    --coig "$DATA_DIR/sft/raw/COIG-CQIA-full.jsonl"
+    --hermes-json "$DATA_DIR/sft/raw/hermes_json_single.json"
+    --hermes-json "$DATA_DIR/sft/raw/hermes_json_agentic.json"
+    --slimorca "$DATA_DIR/sft/raw/slimorca.jsonl"
+    --max-coig 28000 --max-firefly-zh 18000 --max-firefly-json 3500
+    --max-hermes-json 3000 --max-json-training 6000
+    --max-instructie-zh 9000 --max-instructie-en 6500 --max-slimorca 18000
+    --seed "$SEED"
+    --output "$DATA_DIR/sft/clean/sft_320m_hq.jsonl"
+  )
+  [[ -s "$DATA_DIR/sft/raw/firefly_1.1m.jsonl" ]]    && SFT_HQ_ARGS+=(--firefly "$DATA_DIR/sft/raw/firefly_1.1m.jsonl")
+  [[ -s "$DATA_DIR/sft/raw/json_training_1.json" ]]  && SFT_HQ_ARGS+=(--json-training "$DATA_DIR/sft/raw/json_training_1.json")
+  [[ -s "$DATA_DIR/sft/raw/json_training_2.json" ]]  && SFT_HQ_ARGS+=(--json-training "$DATA_DIR/sft/raw/json_training_2.json")
+  [[ -s "$DATA_DIR/sft/raw/instructie_zh.json" ]]    && SFT_HQ_ARGS+=(--instructie-zh "$DATA_DIR/sft/raw/instructie_zh.json")
+  [[ -s "$DATA_DIR/sft/raw/instructie_en.json" ]]    && SFT_HQ_ARGS+=(--instructie-en "$DATA_DIR/sft/raw/instructie_en.json")
+  "$FLINT_BIN" data prepare-sft-hq "${SFT_HQ_ARGS[@]}"
+
+  "$FLINT_BIN" data prepare-dpo-balanced \
+    --zh "$DATA_DIR/dpo/raw/dpo_zh.json" \
+    --en "$DATA_DIR/dpo/raw/dpo_en.json" \
+    --en "$DATA_DIR/dpo/raw/orca_rlhf.jsonl" \
+    --seed "$SEED" \
+    --output "$DATA_DIR/dpo/clean/dpo_320m_balanced.jsonl"
+fi
+
 echo "=== [3/7] Multi-Core Heuristic Cleaning & PII Redaction ==="
 "$FLINT_BIN" data clean --source en_cosmopedia --lang en --field text --threads "$THREADS" \
   --input "$DATA_DIR/raw/en_cosmopedia" \

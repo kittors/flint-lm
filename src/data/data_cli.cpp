@@ -25,7 +25,11 @@ void print_data_usage() {
         "  mix             --source <name:path:weight[:max_bytes]>... --output <mixed.fdoc>\n"
         "                  [--target-bytes 0] [--seed 42]\n"
         "  prepare-sft     --input <path>... --output <sft.jsonl> [--max-records 0] [--seed 42]\n"
+        "  prepare-sft-hq  --output <sft_320m_hq.jsonl> [--coig <p>] [--firefly <p>]\n"
+        "                  [--hermes-json <p>] [--json-training <p>] [--instructie-zh <p>]\n"
+        "                  [--instructie-en <p>] [--slimorca <p>] [--seed 42]\n"
         "  prepare-dpo     --input <path>... --output <dpo.jsonl> [--max-records 0] [--seed 42]\n"
+        "  prepare-dpo-balanced --zh <p>... --en <p>... --output <dpo.jsonl> [--max-per-lang 0] [--seed 42]\n"
         "  prepare-eval    --raw-dir <eval/raw> --out-dir <eval/clean>\n"
         "  inspect-parquet --input <file.parquet> [--preview 2]\n");
 }
@@ -337,6 +341,93 @@ int cmd_data_inspect_parquet(int argc, char** argv) {
     return 0;
 }
 
+int cmd_data_prepare_sft_hq(int argc, char** argv) {
+    SftHqConfig cfg;
+    std::string output;
+    for (int i = 0; i < argc; ++i) {
+        const std::string a = argv[i];
+        if ((a == "--output" || a == "-o") && i + 1 < argc) output = argv[++i];
+        else if (a == "--coig" && i + 1 < argc) cfg.coig_paths.emplace_back(argv[++i]);
+        else if (a == "--firefly" && i + 1 < argc) cfg.firefly_paths.emplace_back(argv[++i]);
+        else if (a == "--hermes-json" && i + 1 < argc) cfg.hermes_json_paths.emplace_back(argv[++i]);
+        else if (a == "--json-training" && i + 1 < argc) cfg.json_training_paths.emplace_back(argv[++i]);
+        else if (a == "--instructie-zh" && i + 1 < argc) cfg.instructie_zh_paths.emplace_back(argv[++i]);
+        else if (a == "--instructie-en" && i + 1 < argc) cfg.instructie_en_paths.emplace_back(argv[++i]);
+        else if (a == "--slimorca" && i + 1 < argc) cfg.slimorca_paths.emplace_back(argv[++i]);
+        else if (a == "--max-coig" && i + 1 < argc) cfg.max_coig = std::strtoull(argv[++i], nullptr, 10);
+        else if (a == "--max-firefly-zh" && i + 1 < argc) cfg.max_firefly_zh = std::strtoull(argv[++i], nullptr, 10);
+        else if (a == "--max-firefly-json" && i + 1 < argc) cfg.max_firefly_json_sent = std::strtoull(argv[++i], nullptr, 10);
+        else if (a == "--max-hermes-json" && i + 1 < argc) cfg.max_hermes_json = std::strtoull(argv[++i], nullptr, 10);
+        else if (a == "--max-json-training" && i + 1 < argc) cfg.max_json_training = std::strtoull(argv[++i], nullptr, 10);
+        else if (a == "--max-instructie-zh" && i + 1 < argc) cfg.max_instructie_zh = std::strtoull(argv[++i], nullptr, 10);
+        else if (a == "--max-instructie-en" && i + 1 < argc) cfg.max_instructie_en = std::strtoull(argv[++i], nullptr, 10);
+        else if (a == "--max-slimorca" && i + 1 < argc) cfg.max_slimorca = std::strtoull(argv[++i], nullptr, 10);
+        else if (a == "--seed" && i + 1 < argc) cfg.seed = std::strtoull(argv[++i], nullptr, 10);
+        else { std::fprintf(stderr, "[data prepare-sft-hq] Unknown arg: %s\n", a.c_str()); return 1; }
+    }
+    if (output.empty()) { print_data_usage(); return 1; }
+
+    SftHqStats stats{};
+    Status st = prepare_sft_hq_dataset(cfg, output, &stats);
+    if (!st.ok()) { std::fprintf(stderr, "[ERROR] %s\n", st.message.c_str()); return 1; }
+    const f64 json_pct = stats.total_kept > 0
+        ? (100.0 * static_cast<f64>(stats.total_json_strict) / static_cast<f64>(stats.total_kept))
+        : 0.0;
+    std::printf(
+        "[OK] SFT-HQ dataset -> %s\n"
+        "  total_kept     : %llu records (%llu turns, %.2f MiB)\n"
+        "  strict_json    : %llu (%.1f%%, 100%% RFC-8259 verified)\n"
+        "  breakdown      : coig_zh=%llu firefly_zh=%llu firefly_json=%llu hermes_json=%llu "
+        "json_train=%llu instructie_zh=%llu instructie_en=%llu slimorca_en=%llu\n"
+        "  filtered_out   : quality=%llu invalid_json=%llu dedup=%llu\n",
+        output.c_str(),
+        static_cast<unsigned long long>(stats.total_kept),
+        static_cast<unsigned long long>(stats.total_turns),
+        static_cast<double>(stats.total_bytes) / static_cast<double>(MiB),
+        static_cast<unsigned long long>(stats.total_json_strict), json_pct,
+        static_cast<unsigned long long>(stats.kept_coig_zh),
+        static_cast<unsigned long long>(stats.kept_firefly_zh),
+        static_cast<unsigned long long>(stats.kept_firefly_json),
+        static_cast<unsigned long long>(stats.kept_hermes_json),
+        static_cast<unsigned long long>(stats.kept_json_training),
+        static_cast<unsigned long long>(stats.kept_instructie_zh),
+        static_cast<unsigned long long>(stats.kept_instructie_en),
+        static_cast<unsigned long long>(stats.kept_slimorca_en),
+        static_cast<unsigned long long>(stats.dropped_quality),
+        static_cast<unsigned long long>(stats.dropped_invalid_json),
+        static_cast<unsigned long long>(stats.dropped_dedup));
+    return 0;
+}
+
+int cmd_data_prepare_dpo_balanced(int argc, char** argv) {
+    std::vector<std::string> zh_paths, en_paths;
+    std::string output;
+    u64 max_per_lang = 0;
+    u64 seed = 42;
+    for (int i = 0; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--zh" && i + 1 < argc) zh_paths.emplace_back(argv[++i]);
+        else if (a == "--en" && i + 1 < argc) en_paths.emplace_back(argv[++i]);
+        else if ((a == "--output" || a == "-o") && i + 1 < argc) output = argv[++i];
+        else if (a == "--max-per-lang" && i + 1 < argc) max_per_lang = std::strtoull(argv[++i], nullptr, 10);
+        else if (a == "--seed" && i + 1 < argc) seed = std::strtoull(argv[++i], nullptr, 10);
+        else { std::fprintf(stderr, "[data prepare-dpo-balanced] Unknown arg: %s\n", a.c_str()); return 1; }
+    }
+    if (zh_paths.empty() || en_paths.empty() || output.empty()) { print_data_usage(); return 1; }
+
+    DpoPrepStats stats{};
+    Status st = prepare_dpo_balanced_dataset(zh_paths, en_paths, output, max_per_lang, seed, &stats);
+    if (!st.ok()) { std::fprintf(stderr, "[ERROR] %s\n", st.message.c_str()); return 1; }
+    std::printf("[OK] Balanced 1:1 DPO -> %s | in=%llu kept=%llu dropped=%llu dedup=%llu size=%.2f MiB\n",
+                output.c_str(),
+                static_cast<unsigned long long>(stats.input_records),
+                static_cast<unsigned long long>(stats.kept_records),
+                static_cast<unsigned long long>(stats.dropped_records),
+                static_cast<unsigned long long>(stats.dedup_dropped),
+                static_cast<double>(stats.total_bytes) / static_cast<double>(MiB));
+    return 0;
+}
+
 } // namespace
 
 int cmd_data(int argc, char** argv) {
@@ -345,13 +436,15 @@ int cmd_data(int argc, char** argv) {
         return 0;
     }
     const std::string sub = argv[0];
-    if (sub == "clean")           return cmd_data_clean(argc - 1, argv + 1);
-    if (sub == "dedup")           return cmd_data_dedup(argc - 1, argv + 1);
-    if (sub == "mix")             return cmd_data_mix(argc - 1, argv + 1);
-    if (sub == "prepare-sft")     return cmd_data_prepare_sft(argc - 1, argv + 1);
-    if (sub == "prepare-dpo")     return cmd_data_prepare_dpo(argc - 1, argv + 1);
-    if (sub == "prepare-eval")    return cmd_data_prepare_eval(argc - 1, argv + 1);
-    if (sub == "inspect-parquet") return cmd_data_inspect_parquet(argc - 1, argv + 1);
+    if (sub == "clean")                return cmd_data_clean(argc - 1, argv + 1);
+    if (sub == "dedup")                return cmd_data_dedup(argc - 1, argv + 1);
+    if (sub == "mix")                  return cmd_data_mix(argc - 1, argv + 1);
+    if (sub == "prepare-sft")          return cmd_data_prepare_sft(argc - 1, argv + 1);
+    if (sub == "prepare-sft-hq")       return cmd_data_prepare_sft_hq(argc - 1, argv + 1);
+    if (sub == "prepare-dpo")          return cmd_data_prepare_dpo(argc - 1, argv + 1);
+    if (sub == "prepare-dpo-balanced") return cmd_data_prepare_dpo_balanced(argc - 1, argv + 1);
+    if (sub == "prepare-eval")         return cmd_data_prepare_eval(argc - 1, argv + 1);
+    if (sub == "inspect-parquet")      return cmd_data_inspect_parquet(argc - 1, argv + 1);
 
     std::fprintf(stderr, "[data] Unknown subcommand: %s\n", sub.c_str());
     print_data_usage();
