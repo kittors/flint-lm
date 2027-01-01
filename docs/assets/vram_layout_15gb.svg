@@ -1,0 +1,233 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 744" width="1240" height="744" role="img" aria-label="FlintLM Static 15 GiB VRAM Arena &amp; Multi-GPU Profile Layout">
+  <title>FlintLM Static 15 GiB VRAM Arena &amp; Multi-GPU Profile Layout</title>
+  <desc>Exact analytical MemoryArena layout for Flint-320M and Flint-125M (BF16 + FP32 Master/Grads + Checkpointing) under a 15 GiB ceiling</desc>
+  <defs>
+    <linearGradient id="canvasBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FAFCFF"/>
+      <stop offset="100%" stop-color="#F1F5F9"/>
+    </linearGradient>
+    <linearGradient id="emberGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#EA580C"/>
+      <stop offset="100%" stop-color="#C2410C"/>
+    </linearGradient>
+    <linearGradient id="blueGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="tealGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0D9488"/>
+      <stop offset="100%" stop-color="#0F766E"/>
+    </linearGradient>
+    <linearGradient id="violetGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#7C3AED"/>
+      <stop offset="100%" stop-color="#6D28D9"/>
+    </linearGradient>
+    <linearGradient id="emeraldGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#047857"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-6%" y="-6%" width="112%" height="116%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <pattern id="dotGrid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#CBD5E1" opacity="0.45"/>
+    </pattern>
+    <pattern id="hazardHatch" width="10" height="10" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+      <rect width="10" height="10" fill="#FFF1F2"/>
+      <line x1="0" y1="0" x2="0" y2="10" stroke="#FECDD3" stroke-width="4"/>
+    </pattern>
+    <marker id="arrowSlate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#475569"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#1D4ED8"/>
+    </marker>
+    <marker id="arrowViolet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#6D28D9"/>
+    </marker>
+    <marker id="arrowEmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#D9480F"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#0F766E"/>
+    </marker>
+  </defs>
+  <style>
+    .sans { font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+    .mono { font-family: 'JetBrains Mono', 'SFMono-Regular', Menlo, Monaco, Consolas, monospace; }
+    .title { font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 22px; font-weight: 800; fill: #0F172A; letter-spacing: -0.3px; }
+    .subtitle { font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 13px; font-weight: 500; fill: #475569; }
+    .sec-title { font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 13px; font-weight: 700; fill: #0F172A; letter-spacing: 0.2px; }
+    .card-title { font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 13.5px; font-weight: 700; fill: #0F172A; }
+    .card-body { font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 11px; font-weight: 500; fill: #475569; }
+    .code-sm { font-family: 'JetBrains Mono', 'SFMono-Regular', Menlo, Monaco, Consolas, monospace; font-size: 10px; font-weight: 600; fill: #334155; }
+    .caption { font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 10.8px; font-weight: 500; fill: #64748B; }
+  </style>
+  <!-- Self-contained frame for crisp rendering on both GitHub Light and Dark themes -->
+  <rect x="2" y="2" width="1236" height="740" rx="18" fill="url(#canvasBg)" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="14" y="14" width="1212" height="716" rx="12" fill="url(#dotGrid)" opacity="0.5"/>
+
+  <rect x="28" y="24" width="6" height="44" rx="3" fill="url(#emeraldGrad)"/>
+  <text x="46" y="44" class="title">Static 15 GiB VRAM Budget &amp; MemoryArena Layout</text>
+  <text x="46" y="64" class="subtitle">Pre-Allocated Contiguous Arena · Activation Checkpointing · BF16 Weights + FP32 Master/Grads/AdamW · NVML Production Guard</text>
+  <rect x="910.0" y="28.0" width="148.0" height="24.0" rx="12.0" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1"/>
+  <text x="984.0" y="43.7" text-anchor="middle" class="mono" font-size="10.2" font-weight="700" fill="#065F46">Safe Target 14 GiB</text>
+
+  <rect x="1068.0" y="28.0" width="142.0" height="24.0" rx="12.0" fill="#FFF1F2" stroke="#FDA4AF" stroke-width="1"/>
+  <text x="1139.0" y="43.7" text-anchor="middle" class="mono" font-size="10.2" font-weight="700" fill="#BE123C">Hard Cap 15 GiB</text>
+
+  <g filter="url(#cardShadow)">
+    <rect x="30" y="92" width="1180" height="106" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  </g>
+  <text x="48" y="116" class="sec-title">1. Production GPU Isolation (RTX PRO 6000 Blackwell · 96 GiB Total HBM)</text>
+  <text x="1192" y="116" text-anchor="end" class="mono" font-size="10.2" font-weight="700" fill="#065F46">nvml_guard.cpp verifies VRAM &amp; yields on busy hosts</text>
+  <rect x="48" y="130" width="166.8" height="36" rx="6" fill="url(#emeraldGrad)"/>
+  <text x="131.4" y="152" text-anchor="middle" class="mono" font-size="10.2" font-weight="700" fill="#FFFFFF">FlintLM ≤ 14 GiB</text>
+  <rect x="214.8" y="130" width="11.9" height="36" fill="#F59E0B"/>
+  <rect x="226.8" y="130" width="965.2" height="36" rx="6" fill="url(#hazardHatch)" stroke="#FDA4AF" stroke-width="1.2"/>
+  <text x="709.4" y="152" text-anchor="middle" class="sans" font-size="12" font-weight="700" fill="#BE123C">Untouched Host Production Zone (81 GiB Reserved for Online Services · Zero Interference)</text>
+  <line x1="226.8" y1="124" x2="226.8" y2="174" stroke="#BE123C" stroke-width="2.5" stroke-dasharray="4,3"/>
+  <text x="48" y="184" class="mono" font-size="9.6" fill="#64748B">0 GiB</text>
+  <text x="226.8" y="184" text-anchor="middle" class="mono" font-size="10" font-weight="800" fill="#BE123C">15.0 GiB HARD CAP</text>
+  <text x="1192" y="184" text-anchor="end" class="mono" font-size="9.6" fill="#64748B">96.0 GiB</text>
+  <g filter="url(#cardShadow)">
+    <rect x="30" y="216" width="1180" height="312" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  </g>
+  <text x="48" y="241" class="sec-title">2. Analytical MemoryArena Breakdown Inside 15.0 GiB (configs/vram_16g.conf · B = 4, T = 2048, Checkpointing ON)</text>
+  <text x="48" y="259" class="caption">Scale: 0.0 → 15.0 GiB · Static states = 18 B/param (2B BF16 W + 4B FP32 Master + 8B AdamW m,v + 4B FP32 Grad). Refuses alloc before CUDA OOM.</text>
+  <line x1="186.0" y1="288" x2="186.0" y2="452" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="186.0" y="281" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#64748B">0G</text>
+  <line x1="251.6" y1="288" x2="251.6" y2="452" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="251.6" y="281" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#64748B">1G</text>
+  <line x1="317.2" y1="288" x2="317.2" y2="452" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="317.2" y="281" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#64748B">2G</text>
+  <line x1="382.8" y1="288" x2="382.8" y2="452" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="382.8" y="281" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#64748B">3G</text>
+  <line x1="448.4" y1="288" x2="448.4" y2="452" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="448.4" y="281" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#64748B">4G</text>
+  <line x1="514.0" y1="288" x2="514.0" y2="452" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="514.0" y="281" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#64748B">5G</text>
+  <line x1="579.6" y1="288" x2="579.6" y2="452" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="579.6" y="281" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#64748B">6G</text>
+  <line x1="645.2" y1="288" x2="645.2" y2="452" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="645.2" y="281" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#64748B">7G</text>
+  <line x1="710.8" y1="288" x2="710.8" y2="452" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="710.8" y="281" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#64748B">8G</text>
+  <line x1="776.4" y1="288" x2="776.4" y2="452" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="776.4" y="281" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#64748B">9G</text>
+  <line x1="842.0" y1="288" x2="842.0" y2="452" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="842.0" y="281" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#64748B">10G</text>
+  <line x1="907.6" y1="288" x2="907.6" y2="452" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="907.6" y="281" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#64748B">11G</text>
+  <line x1="973.2" y1="288" x2="973.2" y2="452" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="973.2" y="281" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#64748B">12G</text>
+  <line x1="1038.8" y1="288" x2="1038.8" y2="452" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="1038.8" y="281" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#64748B">13G</text>
+  <line x1="1104.4" y1="288" x2="1104.4" y2="452" stroke="#047857" stroke-width="2" stroke-dasharray="4,3"/>
+  <text x="1104.4" y="281" text-anchor="middle" class="mono" font-size="9.5" font-weight="800" fill="#065F46">14G</text>
+  <line x1="1170.0" y1="288" x2="1170.0" y2="452" stroke="#BE123C" stroke-width="2" stroke-dasharray="4,3"/>
+  <text x="1170.0" y="281" text-anchor="middle" class="mono" font-size="9.5" font-weight="800" fill="#BE123C">15G</text>
+  <text x="48" y="320" class="card-title">Flint-320M</text>
+  <text x="48" y="336" class="mono" font-size="9.5" fill="#64748B">319.35M · B=4, T=2048</text>
+  <rect x="186" y="300" width="984" height="46" rx="7" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+  <rect x="186.0" y="302" width="37.5" height="42" rx="6" fill="#1D4ED8"/>
+  <text x="205.4" y="327" text-anchor="middle" class="mono" font-size="8.6" font-weight="700" fill="#FFFFFF">0.59G</text>
+  <rect x="224.7" y="302" width="76.9" height="42" rx="0" fill="#4338CA"/>
+  <text x="263.7" y="319" text-anchor="middle" class="mono" font-size="8.8" font-weight="700" fill="#FFFFFF">Master</text>
+  <text x="263.7" y="334" text-anchor="middle" class="mono" font-size="8.6" fill="#E2E8F0">1.19G</text>
+  <rect x="302.8" y="302" width="154.9" height="42" rx="0" fill="#6D28D9"/>
+  <text x="380.8" y="319" text-anchor="middle" class="mono" font-size="9.4" font-weight="700" fill="#FFFFFF">AdamW m,v (FP32)</text>
+  <text x="380.8" y="334" text-anchor="middle" class="mono" font-size="9.0" fill="#E2E8F0">2.38G</text>
+  <rect x="458.9" y="302" width="76.9" height="42" rx="0" fill="#0F766E"/>
+  <text x="497.9" y="319" text-anchor="middle" class="mono" font-size="8.8" font-weight="700" fill="#FFFFFF">FP32 Grad</text>
+  <text x="497.9" y="334" text-anchor="middle" class="mono" font-size="8.6" fill="#E2E8F0">1.19G</text>
+  <rect x="537.0" y="302" width="159.5" height="42" rx="0" fill="#D9480F"/>
+  <text x="617.3" y="319" text-anchor="middle" class="mono" font-size="9.4" font-weight="700" fill="#FFFFFF">Ckpt + Recompute Act.</text>
+  <text x="617.3" y="334" text-anchor="middle" class="mono" font-size="9.0" fill="#E2E8F0">2.45G</text>
+  <rect x="697.7" y="302" width="71.0" height="42" rx="0" fill="#475569"/>
+  <text x="733.8" y="319" text-anchor="middle" class="mono" font-size="8.8" font-weight="700" fill="#FFFFFF">Scratch</text>
+  <text x="733.8" y="334" text-anchor="middle" class="mono" font-size="8.6" fill="#E2E8F0">1.10G</text>
+  <rect x="781.8" y="311.0" width="186.0" height="24.0" rx="12.0" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1"/>
+  <text x="874.8" y="326.5" text-anchor="middle" class="mono" font-size="9.6" font-weight="700" fill="#065F46">Analytical Est. ≈ 8.90 GiB</text>
+
+  <text x="48" y="390" class="card-title">Flint-125M</text>
+  <text x="48" y="406" class="mono" font-size="9.5" fill="#64748B">122.71M · B=4, T=2048</text>
+  <rect x="186" y="370" width="984" height="46" rx="7" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+  <rect x="186.0" y="372" width="13.9" height="42" rx="6" fill="#1D4ED8"/>
+  <rect x="201.1" y="372" width="29.0" height="42" rx="0" fill="#4338CA"/>
+  <rect x="231.3" y="372" width="58.5" height="42" rx="0" fill="#6D28D9"/>
+  <text x="261.1" y="389" text-anchor="middle" class="mono" font-size="8.8" font-weight="700" fill="#FFFFFF">Adam</text>
+  <text x="261.1" y="404" text-anchor="middle" class="mono" font-size="8.6" fill="#E2E8F0">0.91G</text>
+  <rect x="291.0" y="372" width="29.0" height="42" rx="0" fill="#0F766E"/>
+  <rect x="321.1" y="372" width="107.0" height="42" rx="0" fill="#D9480F"/>
+  <text x="375.3" y="389" text-anchor="middle" class="mono" font-size="9.4" font-weight="700" fill="#FFFFFF">Ckpt + Act.</text>
+  <text x="375.3" y="404" text-anchor="middle" class="mono" font-size="9.0" fill="#E2E8F0">1.65G</text>
+  <rect x="429.4" y="372" width="61.1" height="42" rx="0" fill="#475569"/>
+  <text x="460.5" y="389" text-anchor="middle" class="mono" font-size="8.8" font-weight="700" fill="#FFFFFF">Ctx</text>
+  <text x="460.5" y="404" text-anchor="middle" class="mono" font-size="8.6" fill="#E2E8F0">0.95G</text>
+  <rect x="503.7" y="381.0" width="186.0" height="24.0" rx="12.0" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1"/>
+  <text x="596.7" y="396.5" text-anchor="middle" class="mono" font-size="9.6" font-weight="700" fill="#065F46">Analytical Est. ≈ 4.66 GiB</text>
+
+  <rect x="48" y="467" width="11" height="11" rx="2.5" fill="#1D4ED8"/>
+  <text x="65" y="476" class="sans" font-size="11" font-weight="600" fill="#334155">BF16 Weights (2 B/p)</text>
+  <rect x="415" y="467" width="11" height="11" rx="2.5" fill="#4338CA"/>
+  <text x="432" y="476" class="sans" font-size="11" font-weight="600" fill="#334155">FP32 Master Weights (4 B/p)</text>
+  <rect x="795" y="467" width="11" height="11" rx="2.5" fill="#6D28D9"/>
+  <text x="812" y="476" class="sans" font-size="11" font-weight="600" fill="#334155">FP32 AdamW m, v (8 B/p)</text>
+  <rect x="48" y="487" width="11" height="11" rx="2.5" fill="#0F766E"/>
+  <text x="65" y="496" class="sans" font-size="11" font-weight="600" fill="#334155">FP32 Gradients (4 B/p · Lossless Accum)</text>
+  <rect x="415" y="487" width="11" height="11" rx="2.5" fill="#D9480F"/>
+  <text x="432" y="496" class="sans" font-size="11" font-weight="600" fill="#334155">Checkpointed Activations + Chunked CE</text>
+  <rect x="795" y="487" width="11" height="11" rx="2.5" fill="#475569"/>
+  <text x="812" y="496" class="sans" font-size="11" font-weight="600" fill="#334155">cuBLASLt Scratch + CUDA Runtime Context</text>
+  <text x="48" y="517" class="caption">Note: Fused Chunked Cross-Entropy avoids a full [B, T, V] FP32 logits spike (~1.0 GiB @ B=4, ~2.0 GiB @ B=8). Live peak MiB will be backfilled after Stage 4 runs.</text>
+  <text x="34" y="558" class="sec-title">3. Community Multi-GPU Reproducibility Profiles (configs/vram_*.conf)</text>
+  <g filter="url(#cardShadow)">
+    <rect x="30.0" y="570" width="281.5" height="152" rx="12" fill="#FFFFFF" stroke="#5EEAD4" stroke-width="1.5"/>
+    <path d="M 42.0 570 L 299.5 570 Q 311.5 570 311.5 582 L 311.5 604 L 30.0 604 L 30.0 582 Q 30.0 570 42.0 570 Z" fill="#F0FDFA"/>
+  </g>
+  <text x="44.0" y="592" class="mono" font-size="11" font-weight="800" fill="#115E59">vram_8g.conf</text>
+  <text x="44.0" y="624" class="card-title">8 GiB Consumer GPU</text>
+  <text x="44.0" y="642" class="mono" font-size="9.2" fill="#64748B">RTX 3070 / 4060 / 4070 Laptop</text>
+  <text x="44.0" y="663" class="card-body">B=2, G-Acc=32, T=1024</text>
+  <text x="44.0" y="679" class="card-body">Flint-125M Train / 320M W4A16</text>
+  <rect x="42.0" y="692.0" width="257.5" height="22.0" rx="6.0" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1"/>
+  <text x="170.8" y="706.4" text-anchor="middle" class="mono" font-size="9.4" font-weight="700" fill="#115E59">max_vram_mb = 7168 (7.0G)</text>
+
+  <g filter="url(#cardShadow)">
+    <rect x="329.5" y="570" width="281.5" height="152" rx="12" fill="#FFFFFF" stroke="#6EE7B7" stroke-width="1.5"/>
+    <path d="M 341.5 570 L 599.0 570 Q 611.0 570 611.0 582 L 611.0 604 L 329.5 604 L 329.5 582 Q 329.5 570 341.5 570 Z" fill="#ECFDF5"/>
+  </g>
+  <text x="343.5" y="592" class="mono" font-size="11" font-weight="800" fill="#065F46">vram_16g.conf</text>
+  <text x="343.5" y="624" class="card-title">16 GiB / Shared Default</text>
+  <text x="343.5" y="642" class="mono" font-size="9.2" fill="#64748B">RTX 4060 Ti 16G / 4080 / kzhy</text>
+  <text x="343.5" y="663" class="card-body">B=4, G-Acc=32, T=2048</text>
+  <text x="343.5" y="679" class="card-body">NVML Yield ON (util ≥ 50%)</text>
+  <rect x="341.5" y="692.0" width="257.5" height="22.0" rx="6.0" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1"/>
+  <text x="470.2" y="706.4" text-anchor="middle" class="mono" font-size="9.4" font-weight="700" fill="#065F46">max_vram_mb = 14336 (14.0G)</text>
+
+  <g filter="url(#cardShadow)">
+    <rect x="629.0" y="570" width="281.5" height="152" rx="12" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.5"/>
+    <path d="M 641.0 570 L 898.5 570 Q 910.5 570 910.5 582 L 910.5 604 L 629.0 604 L 629.0 582 Q 629.0 570 641.0 570 Z" fill="#EFF6FF"/>
+  </g>
+  <text x="643.0" y="592" class="mono" font-size="11" font-weight="800" fill="#1E3A8A">vram_24g.conf</text>
+  <text x="643.0" y="624" class="card-title">24 GiB Dedicated GPU</text>
+  <text x="643.0" y="642" class="mono" font-size="9.2" fill="#64748B">RTX 3090 / 4090 / L4 / A10G</text>
+  <text x="643.0" y="663" class="card-body">B=8, G-Acc=16, T=2048</text>
+  <text x="643.0" y="679" class="card-body">Requires FLINT_ALLOW_HIGH_VRAM=1</text>
+  <rect x="641.0" y="692.0" width="257.5" height="22.0" rx="6.0" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1"/>
+  <text x="769.8" y="706.4" text-anchor="middle" class="mono" font-size="9.4" font-weight="700" fill="#1E3A8A">max_vram_mb = 22528 (22.0G)</text>
+
+  <g filter="url(#cardShadow)">
+    <rect x="928.5" y="570" width="281.5" height="152" rx="12" fill="#FFFFFF" stroke="#FDBA74" stroke-width="1.5"/>
+    <path d="M 940.5 570 L 1198.0 570 Q 1210.0 570 1210.0 582 L 1210.0 604 L 928.5 604 L 928.5 582 Q 928.5 570 940.5 570 Z" fill="#FFF4ED"/>
+  </g>
+  <text x="942.5" y="592" class="mono" font-size="11" font-weight="800" fill="#9C2B08">Blackwell Safe Cap</text>
+  <text x="942.5" y="624" class="card-title">96 GiB Shared Host (kzhy)</text>
+  <text x="942.5" y="642" class="mono" font-size="9.2" fill="#64748B">RTX PRO 6000 · sm_120a · CUDA 13.2</text>
+  <text x="942.5" y="663" class="card-body">Uses vram_16g.conf</text>
+  <text x="942.5" y="679" class="card-body">min_system_free = 4 GiB</text>
+  <rect x="940.5" y="692.0" width="257.5" height="22.0" rx="6.0" fill="#FFF4ED" stroke="#FDBA74" stroke-width="1"/>
+  <text x="1069.2" y="706.4" text-anchor="middle" class="mono" font-size="9.4" font-weight="700" fill="#9C2B08">Hard Ceiling ≤ 15.0 GiB</text>
+
+</svg>
