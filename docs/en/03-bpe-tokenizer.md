@@ -48,7 +48,7 @@ flowchart LR
 
 - **Open-Addressing Flat-Hash Merge Table**: At `load()`, all `32,504` `(left_id, right_id) -> (merged_id, rank)` rules are packed into a cache-friendly power-of-two open-addressing flat hash table instead of `std::unordered_map`, cutting pointer chasing during BPE merge loops.
 - **Thread-Local Zipf Piece Cache**: Because natural-language pre-tokenized chunks follow a steep Zipf distribution, each worker thread maintains a fast thread-local LRU/direct cache mapping frequent chunks directly to their finalized `u16` token sequence — yielding **zero lock contention** across 24 threads and **bit-identical** output compared to single-threaded encoding.
-- **SSE-Safe `Utf8StreamDecoder`**: Because a 3-byte Chinese character or 4-byte emoji can occasionally span two partial-byte tokens during autoregressive generation, `Utf8StreamDecoder::push()` holds incomplete trailing UTF-8 byte sequences until the next token completes the codepoint — guaranteeing zero mojibake (``) on streaming HTTP SSE and CLI chat output.
+- **SSE-Safe `Utf8StreamDecoder`**: Because a 3-byte Chinese character or 4-byte emoji can occasionally span two partial-byte tokens during autoregressive generation, `Utf8StreamDecoder::push()` holds incomplete trailing UTF-8 byte sequences until the next token completes the codepoint — guaranteeing zero mojibake (`U+FFFD` replacement characters) on streaming HTTP SSE and CLI chat output.
 - **Zero-Copy `FbinReader` & Buffered `FbinWriter`**: `FbinReader::open()` maps `.fbin` shards via `mmap(PROT_READ)` and validates header magic (`FLNTBIN1`), file size, and `max_token_id < vocab_size` directly in memory.
 
 ---
@@ -63,9 +63,9 @@ All metrics below were measured natively on `kzhy` using `flint_bpe_32k.ftok` (`
 | **Chinese Holdout (`zh_val`, Fineweb-Edu-Zh 4–5)** | `71.10 MiB` | `17,803,275` | **`4.188`** | **`1.470`** | **`134.09 MB/s`** | `24c` |
 | **Source Code (`codeparrot`, 64 MiB bench)** | `64.00 MiB` | *in-memory bench* | **`2.960`** | `2.959` | **`389.39 MB/s`** | `24c` |
 | **WikiText-2 Test** | `1.23 MiB` | `362,404` | **`3.561`** | — | — | — |
-| **Flint-125M Pretrain Mix** | `2.57 GiB` | `634,717,313` | **`4.251`** | — | **`278.14 MB/s`** | `24c` (`9.70s`) |
+| **Flint-125M Pretrain Mix** | `2.51 GiB` | `634,717,313` | **`4.251`** | — | **`278.14 MB/s`** | `24c` (`9.70s`) |
 | **Anneal HQ Mix** | `2.00 GiB` | `512,343,565` | **`4.192`** | — | — | — |
-| **Flint-320M Pretrain Mix** | `15.07 GiB` | `3,943,305,197` | **`4.006`** | — | **`184.02 MB/s`** | `16c` (`85.85s`) |
+| **Flint-320M Pretrain Mix** | `14.71 GiB` | `3,943,305,197` | **`4.006`** | — | **`184.02 MB/s`** | `16c` (`85.85s`) |
 
 > **Why Chinese Compression `4.188 B/tok` Is Strong**: In UTF-8, each Chinese character occupies `3` bytes. Achieving **`4.188 B/tok` (`1.470 Chinese characters / token`)** means common 2-character Chinese words frequently map to a single token — comparable to modern dedicated bilingual tokenizers while using only a compact `32,768` vocabulary.
 
@@ -82,14 +82,14 @@ make -j$(nproc) CPU_ONLY=1 flint build/test_data_tok
 
 # 2. Train a 32,768-vocab Byte-Level BPE tokenizer from cleaned .fdoc corpora (~19s on 24 cores)
 ./build/flint tokenizer train \
-    --input "$FLINT_DATA_DIR/clean/tok_mix.fdoc" \
+    --input "$FLINT_DATA_DIR/clean/bpe_train_mix.fdoc" \
     --output "$FLINT_DATA_DIR/tokenizer/flint_bpe_32k.ftok" \
     --vocab-size 32768 --threads 24
 
 # 3. Inspect tokenizer & benchmark encoding throughput + byte-lossless roundtrip on any file
 ./build/flint tokenizer inspect \
     --model "$FLINT_DATA_DIR/tokenizer/flint_bpe_32k.ftok" \
-    --bench "$FLINT_DATA_DIR/clean/en_val.fdoc" --threads 24
+    --bench "$FLINT_DATA_DIR/clean/en_val_clean.fdoc" --threads 24
 
 # 4. Pack cleaned .fdoc corpus into zero-copy mmap .fbin shard (auto-appends <|endoftext|>=0)
 ./build/flint tokenizer encode \
@@ -110,7 +110,7 @@ make -j$(nproc) CPU_ONLY=1 flint build/test_data_tok
 | Symptom | Root Cause | Exact Fix |
 | :--- | :--- | :--- |
 | Special tokens like `<\|im_start\|>` split into plain ASCII tokens | `encode(text, allow_special=false)` treats special strings as literal text by default (safe for raw pretraining web text!) | Pass `allow_special = true` in ChatML SFT/DPO/Infer paths so IDs `0..7` emit atomically. |
-| Streaming Chinese output prints `` at token boundaries | Decoding single tokens individually splits multi-byte UTF-8 sequences | Always pipe `tok.decode_token(id)` through `flint::Utf8StreamDecoder::push()` and call `flush()` at EOS. |
+| Streaming Chinese output prints `U+FFFD` replacement characters at token boundaries | Decoding single tokens individually splits multi-byte UTF-8 sequences | Always pipe `tok.decode_token(id)` through `flint::Utf8StreamDecoder::push()` and call `flush()` at EOS. |
 | `.fbin` verification fails with `Truncated .fbin shard file` | Encoder process killed before `FbinWriter::finalize()` patched `num_tokens` in the 64B header | Re-run `flint tokenizer encode` and verify with `flint tokenizer verify-fbin`. |
 | BPE training stops below `32,768` tokens | Tiny toy training corpus ran out of pairs with frequency `>= min_pair_freq` | Provide a larger corpus or lower `--min-freq 1` for unit-test/toy runs. |
 

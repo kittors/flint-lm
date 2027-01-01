@@ -38,7 +38,7 @@
 
 | Runtime & Purity | Blackwell Kernel Peak (`sm_120a`) | Pure C++20 Data & 32K BPE | Safety & Correctness Gate |
 | :--- | :--- | :--- | :--- |
-| **0% Python / PyTorch**<br/>Single `flint` binary (`g++`, `nvcc`, `cublasLt`) | **291.17 TFLOPS** BF16 GEMM (`cuBLASLt`)<br/>**196.04 TFLOPS** hand `cp.async` WMMA (**112×**) | **4.45B** packed pretrain + anneal tokens<br/>**411.26 MB/s** EN BPE · `18.97s` vocab train | **97 / 97** FP64 & gradcheck PASS<br/>**0 errors** across `mem/race/initcheck` · **≤ 15 GiB** |
+| **0% Python / PyTorch**<br/>Single `flint` binary (`g++`, `nvcc`, `cublasLt`) | **291.17 TFLOPS** BF16 GEMM (`cuBLASLt`)<br/>**196.04 TFLOPS** hand `cp.async` WMMA (**112×**) | **4.46B** packed pretrain + anneal tokens<br/>**411.26 MB/s** EN BPE · `18.97s` vocab train | **97 / 97** FP64 & gradcheck PASS<br/>**0 errors** across `mem/race/initcheck` · **≤ 15 GiB** |
 
 > **Milestone Log:**
 > - **M0 (Verified):** Multi-arch C++20/CUDA build, binary contracts (`.fbin`/`.ftok`/`.flint`/`.fckpt`), and per-PID NVML safety guard.
@@ -159,9 +159,10 @@ Before any CUDA allocation executes, `NvmlGuard` (`src/common/nvml_guard.cpp`) v
 git clone https://github.com/kittors/flint-lm.git && cd flint-lm
 make -j$(nproc)
 
-# 2. Verify binary contracts, config overlays, 15 GiB guard & CUDA kernels
+# 2. Verify binary contracts, config overlays, 15 GiB guard & run tests/benchmarks
 make test-m0
 make tests && make benchmarks
+./build/test_data_tok && ./build/test_kernels && ./build/bench_kernels
 
 # 3. Inspect CLI & hardware telemetry
 ./build/flint version
@@ -185,7 +186,7 @@ make CPU_ONLY=1   -j$(nproc)   # Pure C++20 CPU build (data / tokenizer / config
 | `flint version` / `status` / `check-config` / `check-gpu` | M0: Contracts, config overlays & per-PID NVML guard | ✅ Active |
 | `flint data` | M1: 24-core C++20 Parquet/JSONL cleaner, dedup & 13-gram filter | ✅ Active |
 | `flint tokenizer` | M1: Byte-Level 32K BPE training (`.ftok`) & `.fbin` packing | ✅ Active |
-| `make tests && make benchmarks` | M2: CUDA kernel FP64/gradcheck (97/97), triple sanitizer & bench | ✅ Active |
+| `make tests && make benchmarks` *(build)* | M2: Build `test_data_tok`, `test_kernels` (97/97), `test_engine` & `bench_kernels` | ✅ Active |
 | `flint train` / `flint sft` / `flint dpo` | M3/M5: BF16 pretraining, annealing, ChatML SFT & DPO | 🚧 Running |
 | `flint quantize` / `flint serve` / `flint chat` | M4: BF16/INT8/W4A16 export, CUDA Graph SSE server & CLI | ✅ Built · Bench pending |
 | `flint eval` / `flint bench` | M4/M5: PPL, HellaSwag, PIQA, ARC-E, JSON & peer benchmarks | ✅ Built · Eval pending |

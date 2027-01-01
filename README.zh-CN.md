@@ -38,7 +38,7 @@
 
 | 运行时纯净度 | Blackwell 算子实测峰值 (`sm_120a`) | 纯 C++20 语料与 32K BPE | 正确性与生产安全门禁 |
 | :--- | :--- | :--- | :--- |
-| **0% Python / PyTorch**<br/>单一原生 `flint` 二进制（`g++` + `nvcc` + `cublasLt`） | **291.17 TFLOPS** BF16 GEMM (`cuBLASLt`)<br/>**196.04 TFLOPS** 手写 `cp.async` WMMA (**112×**) | **4.45B** 预训练与退火打包 Token<br/>**411.26 MB/s** 英文编码 · `18.97s` 词表训练 | **97 / 97** FP64 与有限差分梯度校验通过<br/>三连 Sanitizer **0 错误** · 硬限 **≤ 15 GiB** |
+| **0% Python / PyTorch**<br/>单一原生 `flint` 二进制（`g++` + `nvcc` + `cublasLt`） | **291.17 TFLOPS** BF16 GEMM (`cuBLASLt`)<br/>**196.04 TFLOPS** 手写 `cp.async` WMMA (**112×**) | **4.46B** 预训练与退火打包 Token<br/>**411.26 MB/s** 英文编码 · `18.97s` 词表训练 | **97 / 97** FP64 与有限差分梯度校验通过<br/>三连 Sanitizer **0 错误** · 硬限 **≤ 15 GiB** |
 
 > **里程碑进展：**
 > - **M0（已验收）：** 多架构 C++20/CUDA 构建系统、四大二进制格式契约（`.fbin`/`.ftok`/`.flint`/`.fckpt`）与按 PID 精确 NVML 礼让守卫。
@@ -159,9 +159,10 @@
 git clone https://github.com/kittors/flint-lm.git && cd flint-lm
 make -j$(nproc)
 
-# 2. 运行二进制契约、15 GiB 守卫与 CUDA 算子全套自检
+# 2. 运行二进制契约、15 GiB 守卫并编译执行全套单测与算子基准
 make test-m0
 make tests && make benchmarks
+./build/test_data_tok && ./build/test_kernels && ./build/bench_kernels
 
 # 3. 查看版本与 GPU 显存红线遥测
 ./build/flint version
@@ -185,7 +186,7 @@ make CPU_ONLY=1   -j$(nproc)   # 纯 C++20 CPU 构建（数据清洗 / 分词 / 
 | `flint version` / `status` / `check-config` / `check-gpu` | M0：二进制契约、配置叠加校验与按 PID 精确 NVML 守卫 | ✅ 已就绪 |
 | `flint data` | M1：24 核纯 C++20 Parquet/JSONL 清洗、去重与 13-gram 防污染 | ✅ 已就绪 |
 | `flint tokenizer` | M1：Byte-Level 32K BPE 训练（`.ftok`）与 `.fbin` 分片打包 | ✅ 已就绪 |
-| `make tests && make benchmarks` | M2：CUDA 算子 FP64/梯度校验 (97/97)、三连 Sanitizer 与基准测试 | ✅ 已就绪 |
+| `make tests && make benchmarks` *（构建）* | M2：编译 `test_data_tok`、`test_kernels` (97/97)、`test_engine` 与 `bench_kernels` | ✅ 已就绪 |
 | `flint train` / `flint sft` / `flint dpo` | M3/M5：BF16 预训练、高质量退火、ChatML SFT 与 DPO 对齐 | 🚧 实训中 |
 | `flint quantize` / `flint serve` / `flint chat` | M4：BF16/INT8/W4A16 量化导出、CUDA Graph SSE 服务与终端对话 | ✅ 已构建 · 待压测 |
 | `flint eval` / `flint bench` | M4/M5：PPL、HellaSwag、PIQA、ARC-E、JSON 与同体量基准评测 | ✅ 已构建 · 待实测 |

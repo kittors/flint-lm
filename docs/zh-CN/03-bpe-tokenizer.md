@@ -48,7 +48,7 @@ flowchart LR
 
 - **开放寻址 Flat-Hash 合并表**：加载 `.ftok` 时，全部 `32,504` 条 `(left_id, right_id) -> (merged_id, rank)` 规则构建在缓存友好的 2 次幂开放寻址扁平哈希表中，消除 `std::unordered_map` 链表指针追踪开销。
 - **线程局部 Zipf 高频缓存**：利用自然语言预分词切块极度偏斜的 Zipf 分布，每个工作线程独享局部缓存将高频切块直接映射至最终 `u16` Token 序列——24 核间**零锁竞争**，且保证与单线程顺序编码**逐比特完全一致**。
-- **流式防乱码 `Utf8StreamDecoder`**：由于生僻汉字（3 字节）或 Emoji（4 字节）在流式生成中可能被拆成两个连续单字节 Token，`Utf8StreamDecoder::push()` 自动暂存末尾不完整 UTF-8 字节直至下一 Token 补齐码点，确保 HTTP SSE 与终端对话零乱码（``）。
+- **流式防乱码 `Utf8StreamDecoder`**：由于生僻汉字（3 字节）或 Emoji（4 字节）在流式生成中可能被拆成两个连续单字节 Token，`Utf8StreamDecoder::push()` 自动暂存末尾不完整 UTF-8 字节直至下一 Token 补齐码点，确保 HTTP SSE 与终端对话零乱码（无 `U+FFFD` 替换符）。
 - **零拷贝 `FbinReader` 与缓冲 `FbinWriter`**：`FbinReader::open()` 直接通过 `mmap(PROT_READ)` 映射整块 `.fbin`，原地校验魔数 `FLNTBIN1`、文件完整性与 `max_token_id < vocab_size`。
 
 ---
@@ -63,9 +63,9 @@ flowchart LR
 | **中文留出验证集 (`zh_val`, Fineweb-Edu-Zh 4–5)** | `71.10 MiB` | `17,803,275` | **`4.188`** | **`1.470`** | **`134.09 MB/s`** | `24 核` |
 | **开源代码 (`codeparrot`, 64 MiB 测速集)** | `64.00 MiB` | *内存测速集* | **`2.960`** | `2.959` | **`389.39 MB/s`** | `24 核` |
 | **WikiText-2 Test** | `1.23 MiB` | `362,404` | **`3.561`** | — | — | — |
-| **Flint-125M 预训练混合集** | `2.57 GiB` | `634,717,313` | **`4.251`** | — | **`278.14 MB/s`** | `24 核` (`9.70s`) |
+| **Flint-125M 预训练混合集** | `2.51 GiB` | `634,717,313` | **`4.251`** | — | **`278.14 MB/s`** | `24 核` (`9.70s`) |
 | **高质量退火混合集 (`anneal_hq`)** | `2.00 GiB` | `512,343,565` | **`4.192`** | — | — | — |
-| **Flint-320M 预训练混合集** | `15.07 GiB` | `3,943,305,197` | **`4.006`** | — | **`184.02 MB/s`** | `16 核` (`85.85s`) |
+| **Flint-320M 预训练混合集** | `14.71 GiB` | `3,943,305,197` | **`4.006`** | — | **`184.02 MB/s`** | `16 核` (`85.85s`) |
 
 > **如何理解中文 `4.188 B/tok` 的压缩水准？** 常见 UTF-8 汉字每个占 `3` 字节，**`4.188 B/tok` 折合平均每个 Token 编码 `1.470` 个汉字**——大量高频双字中文词直接由单个 Token 表示，在仅 32K 紧凑词表下达到了与主流中英双语大模型相当的编码效率。
 
@@ -82,14 +82,14 @@ make -j$(nproc) CPU_ONLY=1 flint build/test_data_tok
 
 # 2. 从清洗后的 .fdoc 语料训练 32,768 词表 Byte-Level BPE（24 核仅需 ~19s）
 ./build/flint tokenizer train \
-    --input "$FLINT_DATA_DIR/clean/tok_mix.fdoc" \
+    --input "$FLINT_DATA_DIR/clean/bpe_train_mix.fdoc" \
     --output "$FLINT_DATA_DIR/tokenizer/flint_bpe_32k.ftok" \
     --vocab-size 32768 --threads 24
 
 # 3. 检查分词器信息并实测任意文件的编码吞吐与字节无损往返
 ./build/flint tokenizer inspect \
     --model "$FLINT_DATA_DIR/tokenizer/flint_bpe_32k.ftok" \
-    --bench "$FLINT_DATA_DIR/clean/en_val.fdoc" --threads 24
+    --bench "$FLINT_DATA_DIR/clean/en_val_clean.fdoc" --threads 24
 
 # 4. 将清洗后的 .fdoc 并行打包为零拷贝 mmap .fbin 分片（文档末尾自动追加 <|endoftext|>=0）
 ./build/flint tokenizer encode \
@@ -110,7 +110,7 @@ make -j$(nproc) CPU_ONLY=1 flint build/test_data_tok
 | 现象 / 报错信息 | 根因定位 | 解决方案 |
 | :--- | :--- | :--- |
 | `<\|im_start\|>` 等特殊标记被拆成普通 ASCII 字符 | `encode(text, allow_special=false)` 默认将其视为普通文本（防止网页爬虫语料注入伪造控制符！） | 在 ChatML SFT/DPO 与推理拼装路径中显式传入 `allow_special = true`，使 ID `0..7` 原子输出。 |
-| 流式输出中文偶发 `` 替换符 | 对单个 Token 独立解码导致多字节 UTF-8 被截断 | 所有流式输出路径必须经过 `flint::Utf8StreamDecoder::push()` 缓冲并在生成结束时调用 `flush()`。 |
+| 流式输出中文偶发 `U+FFFD` 替换符 | 对单个 Token 独立解码导致多字节 UTF-8 被截断 | 所有流式输出路径必须经过 `flint::Utf8StreamDecoder::push()` 缓冲并在生成结束时调用 `flush()`。 |
 | `verify-fbin` 报错 `Truncated .fbin shard file` | 编码进程异常中断，未执行 `FbinWriter::finalize()` 回写 64B 头中的 `num_tokens` | 重新执行 `flint tokenizer encode` 并通过 `flint tokenizer verify-fbin` 复核。 |
 | 极小样本训练出的词表小于 `32,768` | 语料过小导致高频对提前低于 `min_pair_freq` | 提供更大语料，或在玩具测试中传入 `--min-freq 1`。 |
 

@@ -197,7 +197,7 @@
   <line x1="188" y1="444" x2="188" y2="686" stroke="#111827" stroke-width="1.1"/>
   <line x1="188" y1="686" x2="482" y2="686" stroke="#111827" stroke-width="1.1"/>
   <text x="335.0" y="716" text-anchor="middle" class="axis-lbl">Compression Ratio (UTF-8 Bytes / Token, higher = denser)</text>
-  <text x="180" y="467" text-anchor="end" class="tbl-cell">Flint-125M Mix (2.57 GiB)</text>
+  <text x="180" y="467" text-anchor="end" class="tbl-cell">Flint-125M Mix (2.51 GiB)</text>
   <rect x="188" y="455" width="271.7" height="18" fill="url(#hatch-blue)" stroke="#1F4E79" stroke-width="1.05"/>
   <text x="465.7" y="467.5" class="code-sm" font-weight="700" fill="#1F4E79">4.251</text>
   <text x="180" y="500" text-anchor="end" class="tbl-cell">Anneal HQ Mix (2.00 GiB)</text>
@@ -209,7 +209,7 @@
   <text x="180" y="566" text-anchor="end" class="tbl-cell">EN Val (C4 Holdout)</text>
   <rect x="188" y="554" width="265.2" height="18" fill="#EEF4FA" stroke="#1F4E79" stroke-width="1.05"/>
   <text x="459.2" y="566.5" class="code-sm" font-weight="700" fill="#1F4E79">4.149 (4.13 ch/tok)</text>
-  <text x="180" y="599" text-anchor="end" class="tbl-cell">Flint-320M Mix (15.07 GiB)</text>
+  <text x="180" y="599" text-anchor="end" class="tbl-cell">Flint-320M Mix (14.71 GiB)</text>
   <rect x="188" y="587" width="256.0" height="18" fill="url(#hatch-blue)" stroke="#1F4E79" stroke-width="1.05"/>
   <text x="450.0" y="599.5" class="code-sm" font-weight="700" fill="#1F4E79">4.006</text>
   <text x="180" y="632" text-anchor="end" class="tbl-cell">WikiText-2 Test (1.23 MiB)</text>
@@ -242,10 +242,10 @@
   <text x="710" y="471" text-anchor="end" class="tbl-cell">CodeParrot (64 MiB · 24c)</text>
   <rect x="718" y="458" width="278.6" height="19" fill="url(#hatch-blue)" stroke="#1F4E79" stroke-width="1.05"/>
   <text x="1002.6" y="471" class="code-sm" font-weight="700" fill="#1F4E79">389.39 MB/s</text>
-  <text x="710" y="506" text-anchor="end" class="tbl-cell">Flint-125M (2.57G · 24c)</text>
+  <text x="710" y="506" text-anchor="end" class="tbl-cell">Flint-125M (2.51G · 24c)</text>
   <rect x="718" y="493" width="199.0" height="19" fill="#EEF4FA" stroke="#1F4E79" stroke-width="1.05"/>
   <text x="923.0" y="506" class="code-sm" font-weight="700" fill="#1F4E79">278.14 MB/s</text>
-  <text x="710" y="541" text-anchor="end" class="tbl-cell">Flint-320M (15.07G · 16c)</text>
+  <text x="710" y="541" text-anchor="end" class="tbl-cell">Flint-320M (14.71G · 16c)</text>
   <rect x="718" y="528" width="131.7" height="19" fill="url(#hatch-indigo)" stroke="#4A3F78" stroke-width="1.05"/>
   <text x="855.7" y="541" class="code-sm" font-weight="700" fill="#4A3F78">184.02 MB/s</text>
   <text x="710" y="576" text-anchor="end" class="tbl-cell">ZH Val (71 MiB · 24c)</text>
