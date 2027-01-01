@@ -1,21 +1,21 @@
-# 第 06 章 — 后训练对齐：ChatML 多轮 SFT 与 DPO 偏好优化
+# 第 06 章 — 后训练对齐：ChatML 多轮 SFT 与防漂移 DPO
 
 [**English**](../en/06-sft-and-dpo.md) | **简体中文** · [← 返回中文 README](../../README.zh-CN.md)
 
 ---
 
-## 1. 设计动机与单显存池对齐架构
+## 1. 设计动机与单静态显存池对齐架构
 
-完成预训练与退火后的基座模型虽能续写流利文本，却尚未学会遵循指令、在对话轮次末尾干净停止，或贴合人类偏好。**FlintLM** 在纯 C++20/CUDA（`src/align/chat_data.hpp`、`src/align/sft.cu`、`src/align/dpo.cu`）中直接复用 `Transformer`、`BPETokenizer` 与 `MemoryArena` 实现完整的 SFT 与 DPO 对齐引擎——Flint-125M 全程显存严格控制在 **`3.5 GiB` 以内**（Flint-320M 亦远低于 `14 GiB` 水位）。
+完成预训练与退火的基座模型虽然具备流畅的续写能力，却无法可靠地遵循对话指令、在轮次末尾干净停机或符合人类偏好。**FlintLM** 直接复用同一套 `Transformer`、`BPETokenizer` 与 `MemoryArena` 基础设施，以纯 C++20/CUDA 原生实现了后训练全流程（`src/align/chat_data.hpp`、`src/align/sft.cu`、`src/align/dpo.cu`）——Flint-125M 全程显存仅 **`3,432–3,520 MiB`**，Flint-320M 仅 **`7,154–7,532 MiB`**（不足 `15 GiB` 红线的一半）。
 
 ```mermaid
 flowchart LR
-    BASE["退火基座 .flint (BF16)"] --> SFT["阶段 5a: ChatML SFT (sft.cu, 序列打包, ignore_index=-100)"]
-    SFTJSON["sft_train.jsonl (107,300 条中英对话)"] --> SFT
+    BASE["退火基座 .flint (BF16)"] --> SFT["阶段 5a: ChatML SFT (sft.cu, 紧凑打包, ignore_index=-100)"]
+    SFTJSON["sft_320m_hq.jsonl (91,453 条高密双语 + 30% 严格 JSON)"] --> SFT
     SFT --> SFTW["sft_final.flint (BF16)"]
-    SFTW --> REF["冻结 Reference 权重 (共享静态显存池, 仅前向求 NLL)"]
+    SFTW --> REF["冻结 Reference 权重 (同静态显存池, 仅前向 NLL)"]
     SFTW --> POL["可训练 Policy 权重 (前向 + 反向)"]
-    DPOJSON["dpo_train.jsonl (28,691 条偏好对)"] --> DPO["阶段 5b: Reference-Logprob DPO (dpo.cu, token_grad_scales)"]
+    DPOJSON["dpo_320m_balanced.jsonl (19,452 对 1:1 中英均衡偏好)"] --> DPO["阶段 5b: Reference-Logprob DPO (dpo.cu, token_grad_scales)"]
     REF --> DPO
     POL --> DPO
     DPO --> DPOW["dpo_final.flint (BF16)"]
@@ -23,106 +23,100 @@ flowchart LR
 
 ---
 
-## 2. ChatML 多轮监督微调（`src/align/sft.cu`）
+## 2. ChatML 有监督微调（`src/align/sft.cu`）
 
-### 2.1 严格的 Assistant-Only Shift-1 损失遮罩
-`sft_train.jsonl` 中每条对话（`{"messages":[{"role":"system|user|assistant","content":"..."}]}`）在启动时由纯 C++ `BPETokenizer::encode(..., /*allow_special=*/true)` 按不可变特殊 Token 契约拼接为：
+### 2.1 严格 Assistant-Only 损失掩码（Shift-1 契约）
+每条多轮对话（`{"messages":[{"role":"system|user|assistant","content":"..."}]}`）启动时通过 `BPETokenizer::encode(..., /*allow_special=*/true)` 渲染为我们冻结的特殊 Token 模板：
 
 ```text
 <|im_start|><|system|>...<|im_end|>\n<|im_start|><|user|>...<|im_end|>\n<|im_start|><|assistant|>...<|im_end|>\n
 ```
 
-为避免模型浪费容量死记用户提问或系统提示，`chat_data.hpp` 构造精确的 **Shift-1 目标遮罩**：
-- 所有预测 `<|system|>`、`<|user|>` 与角色头的目标位统一置为 `-100`（`special_tokens::IGNORE_INDEX`）；
-- 仅对 **`<|assistant|>` 之后直至包含 `<|im_end|>`** 的区间保留真实目标 ID，使模型同时习得优质回复与**干净停止（`finish=stop`）**；
-- 多条对话紧凑打包为 `seq_len = 1024` 序列（`107,300` 条对话打包为 `63,846` 条序列 / `31.76M` 助手 Token），彻底消除 Padding 算力浪费；
-- 在 `fused_cross_entropy_fwd_bwd` 内核中，遇到 `target == -100` 直接跳过第一遍 Softmax 并以 128-bit 零写回。
+为避免小模型把宝贵容量浪费在背诵用户提问或系统提示上，`chat_data.hpp` 构建了精确的 **Shift-1 目标掩码**：
+- 所有预测 `<|system|>`、`<|user|>` 与角色头的目标位置均置为 `target[t] = -100`（`special_tokens::IGNORE_INDEX`）。
+- 仅严格位于 **`<|assistant|>` 之后直至包含 `<|im_end|>`** 的回复区间保留真实目标 ID，确保模型同时学会高质量作答与**干净的轮次终止（`finish=stop`）**。
+- 多条对话紧凑打包为定长 `seq_len = 1024` 序列（Flint-125M：`107,300` 条对话 → `63,846` 条打包序列；Flint-320M SFT-HQ：`91,453` 条高密精选双语对话，含 **30.0% 严格 RFC-8259 JSON** 抽取任务），彻底消除 Padding 算力浪费。
+- 在 `fused_cross_entropy_fwd_bwd` 内部，遇到 `target == -100` 直接跳过第一遍 Softmax 并以 128-bit 向量零写回。
 
 ---
 
 ## 3. 直接偏好优化 DPO（`src/align/dpo.cu`）
 
-### 3.1 数学推导与防漂移 NLL 正则项
-给定提示 $x$、优选回复 $y_w$、劣选回复 $y_l$、策略模型 $\pi_\theta$ 与冻结 SFT 参考模型 $\pi_{\text{ref}}$，DPO 定义隐式奖励与损失函数：
+### 3.1 数学公式与 Chosen-NLL 正则项
+给定提示词 $x$、更优回复 $y_w$、较劣回复 $y_l$、策略模型 $\pi_\theta$ 与冻结 SFT 参考模型 $\pi_{\text{ref}}$，DPO 定义隐式奖励边际：
 
 $$r_w = \beta \left(\log \pi_\theta(y_w \mid x) - \log \pi_{\text{ref}}(y_w \mid x)\right), \qquad r_l = \beta \left(\log \pi_\theta(y_l \mid x) - \log \pi_{\text{ref}}(y_l \mid x)\right)$$
 $$\mathcal{L}_{\text{DPO}}(\theta) = -\log \sigma(r_w - r_l) + \lambda_{\text{sft}} \cdot \left(-\frac{1}{|y_w|} \log \pi_\theta(y_w \mid x)\right)$$
 
-其中 $\beta = 0.1$ 约束偏离 $\pi_{\text{ref}}$ 的 KL 散度，$\lambda_{\text{sft}}$（`--sft-reg`，RPO 风格优选回复 NLL 锚定项）用于防止优选回复似然度发生负漂移。
+其中 $\beta = 0.1$ 约束策略相对 $\pi_{\text{ref}}$ 的 KL 偏离，$\lambda_{\text{sft}}$（`--sft-reg`，RPO 风格正样本 NLL 锚定项）用于防止 $\log \pi_\theta(y_w \mid x)$ 发生负漂移。
 
-### 3.2 共享静态池与 `token_grad_scales` 单内核批量反传
-`dpo.cu` 将 `2 × micro_batch` 条序列（`[chosen_0, rejected_0, ...]`）打包为单批次并发执行：
-1. **冻结参考前向（无额外激活池）**：以 `dlogits == nullptr` 运行 $\pi_{\text{ref}}$ 获取逐 Token `per_token_nll`，直接复用同一静态激活工作区——**Policy + Reference 双模型在 Flint-125M 上合计仅占 `3,520 MiB`**（比单模型 SFT 仅多 `+88 MiB`！）。
-2. **单次内核批量 DPO 反传**：解析计算 $w_{\text{dpo}} = \beta \cdot \sigma(-(r_w - r_l))$，为每个 Token 填入 `token_grad_scales[t]`（优选回复段为 `+(w_dpo + sft_reg / |y_w|)`，劣选段为 `-w_dpo`，Prompt/Pad 段为 `0`），一次调用 `fused_cross_entropy_fwd_bwd` 即可全批次并发完成 DPO 反传！
+### 3.2 借助 `token_grad_scales` 实现单次批量反向传播
+`dpo.cu` 不做低效的逐样本循环，而是将 `2 × micro_batch` 条序列（`[chosen_0, rejected_0, ...]`）打成一个整批：
+1. **冻结 Reference 仅前向推理**：在 `dlogits == nullptr` 下运行 $\pi_{\text{ref}}$ 提取回复区间精确 `per_token_nll`，与 Policy **完全复用同一块静态激活暂存区**——因此 **Policy + 冻结 Ref 双模型总显存**在 125M 上仅 **`3,520 MiB`**，在 320M 上仅 **`7,532 MiB`**（仅比 SFT 多 `+378 MiB`！）。
+2. **批量 Policy 前向 + 解析梯度缩放单遍反向**：计算 $w_{\text{dpo}} = \beta \cdot \sigma(-(r_w - r_l))$，将逐 Token 缩放数组 `token_grad_scales[t]` 在正样本回复位设为 `+(w_dpo + sft_reg / |y_w|)`、负样本回复位设为 `-w_dpo`（提示词与填充位为 `0`），一次融合调用 `fused_cross_entropy_fwd_bwd` 与 Transformer 反向即完成更新！
 
 ---
 
-## 4. 真机对齐实测曲线与调参诊断案例
+## 4. 真实对齐实测与防漂移工程闭环案例
 
-下图全部数据严格来源于 `kzhy` 实跑产出的 `sft/sft_log.tsv`、`dpo/dpo_log.tsv` 与 `benchmarks/eval_*.tsv`。
+下图与表格全部直取 `kzhy` 上 **Flint-125M（Loop 1）** 与 **Flint-320M（Loop 2）** 的真实 `sft_log.tsv`、`dpo_log.tsv` 与 `benchmarks/eval_*.tsv`。
 
 <p align="center">
-  <img src="../assets/posttrain_alignment.svg" alt="图 7：Flint-125M 后训练对齐曲线（SFT、DPO 奖励动态与能力演进）" width="100%"/>
+  <img src="../assets/posttrain_alignment.svg" alt="图 7：后训练对齐实证对照——Flint-125M 负漂移诊断 vs. Flint-320M SFT-HQ 与防漂移 DPO 根治" width="100%"/>
 </p>
 
-### 4.1 Flint-125M 量化指标演进
+### 4.1 教科书级闭环调优：诊断 `125M` 负漂移并在 `320M` 彻底根治
 
-- **ChatML SFT（`600` 步，实训 `19.14M` 助手 Token，`VRAM 3,432 MiB`，耗时 `284.6s`）**：
-  - 助手区训练 Loss 平滑下降 **`3.6868 → 2.8078`**；5% 留出验证集 Loss 单调收敛 **`3.5462 → 2.9544`**（0 NaN、无过拟合）。
-  - 下游跃升：**ARC-Easy `+4.60 pp`**（`33.20% → 37.80%`）、**C-Eval `+1.53 pp`**（`26.02% → 27.55%`）、**JSON 合法率 `0% → 20.0%`**（`Schema 10.0%`），并学会干净输出 `<|im_end|>` 停止。
-- **DPO（`200` 步，`28,691` 双语偏好对，`beta = 0.1`, `lr = 1.5e-5`, `sft_reg = 0.05`, `VRAM 3,520 MiB`, `43.5s`）**：
-  - 偏好准确率从 `0%` 飙升至**峰值 `93.75%`**（`step 60 & 100`，终值 `75.0%`），奖励间隔峰值 **`+4.6104`**（终值 **`+2.5439`**）。
-  - 下游跃升：**HellaSwag 达 `33.80%`** *（仅用 `0.34B` tokens 即反超 GPT-2 124M 参考线 `31.1%`！）*，**C-Eval 升至 `28.06%`**。
+与其粉饰早期小模型对齐瑕疵，FlintLM 的两轮闭环实跑提供了极具工程价值的真实前后对照实证：
+1. **Loop 1 问题诊断（`Flint-125M`, `lr = 1.5e-5`, `sft_reg = 0.05`, 英文偏斜 DPO）**：
+   - SFT（`600 步`, `19.14M` 回复 Token, `3,432 MiB`）将验证损失从 `3.5462` 降至 `2.9544`，拉升 **ARC-E `+4.60 pp`**（`37.80%`）与 **JSON Valid `0% → 20%`**，并稳定学会 `<|im_end|>` 停机。
+   - 但激进的 DPO（`200 步`, `3,520 MiB`）主要通过剧烈压低负样本概率（`r_l = -3.069`, 最低 `-5.02`）来拉大 Margin，导致正样本奖励向下负漂移（**`r_w = -0.525`**）。尽管 HellaSwag 升至 `33.80%`、C-Eval 升至 `28.06%`，英文偏斜偏好数据却将 JSON 合法率拉回 `0%`，并引发中文问题飘成英文编号列表。
+2. **Loop 2 工程根治（`Flint-320M`, `sft_320m_hq.jsonl` + `dpo_320m_balanced.jsonl`, `lr = 5e-6`, `sft_reg = 0.25`）**：
+   - **高密度 SFT-HQ（`800 步`, `23.04M` 回复 Token, 显存 `7,154 MiB`）**：训练损失降至 **`3.5425 → 2.1879`**，留出验证损失暴降至 **`3.5081 → 2.5023`**（比 125M 低 **`-0.452 nats`**！），结构化 **JSON 合法率与 Schema 遵从率从 `0%` 飙升至 `100.0% / 100.0%`**（`Field EM = 53.8%`）。
+   - **1:1 均衡防漂移 DPO（`160 步`, 显存 `7,532 MiB`）**：将学习率下调 `3×`（`5e-6`）、正样本 NLL 锚定增强 `5×`（`0.25`）并强制 1:1 中英偏好对均衡（`19,452` 对）后，**彻底根治了负漂移**：终值 **`reward_w = +0.4161`**、`reward_l = -0.7000`、**`reward_margin = +1.1161`**（峰值 `+2.3636` @ s90）、**`reward_acc = 93.75%`**（峰值 **`100.0%`** @ s90），且 DPO 后 **JSON Valid / Schema 纹丝不动保持 `100.0% / 100.0%`**（`Field EM = 53.8%`，W4A16 达 `61.5%`）！
 
-### 4.2 真实工程诊断：小模型 DPO `r_w` 负漂移现象与调优对策
+### 4.2 未经润色的真实生成样例与坦诚的能力边界说明
 
-在 `dpo_log.tsv`（图 7c）与 `samples/dpo_samples.txt` 中，我们如实捕捉到了经典的小模型 DPO 漂移现象（绝不粉饰，直接沉淀为调参教材）：
-- 在 `lr = 1.5e-5` 搭配较弱 `sft_reg = 0.05` 时，策略主要通过大幅压低劣选回复似然度（`r_l = -3.069`）拉开 Margin，却让优选回复隐式奖励滑落至负值（`r_w = -0.525`）。
-- 叠加 `dpo_train.jsonl` 中英文编号列表回复偏多，导致 125M DPO 在部分中文提示下飘成英文列表，并将 JSON 合法率从 `20%` 拉回 `0%`。
-- **针对性工程改进（直接应用于 Flint-320M 第二闭环）**：
-  1. DPO 学习率下调 3 倍（`1.5e-5 → 5e-6`），优选 NLL 锚定增强 5 倍（`sft_reg: 0.05 → 0.25`），将 `r_w` 稳守在非负区间；
-  2. 在 DPO 采样端强制中英 1:1 均衡，并在 SFT 阶段接入更高密度的中文问答、摘要与严格 JSON Schema 数据集（`sft_320m_hq.jsonl`）。
+以下逐字摘录自 `runs/flint_320m/samples/{json_extract,dpo}_samples.txt` 与 `runs/flint_125m/samples/{base,sft,dpo}_samples.txt`：
 
-### 4.3 未经润色的 Base → SFT → DPO 真实生成对比（`Flint-125M`, `0.34B` Tokens）
+| 模型与精度 | 测试提示词（Prompt） | 未经润色的真实输出摘录与现象观察 | 停机与速度 |
+| :--- | :--- | :--- | :---: |
+| **Flint-320M DPO (`BF16`)** | *“请提取事件日期和地点，输出 JSON，键为 `"date"` 和 `"location"`。文本：技术峰会定于2026-05-18在杭州国际博览中心举办。”* | **`{"date": "2026-05-18", "location": "杭州国际博览中心"}`** *（严格 RFC-8259 合法 JSON，日期与会址一字不差提取，精准停在 `<\|im_end\|>`）* | **`finish=stop`** · `634.3 tok/s` |
+| **Flint-320M DPO (`BF16`)** | *“请从下面文本中提取姓名和城市，输出严格 JSON 对象，包含键 `"name"` 和 `"city"`。文本：张伟目前在北京从事芯片研发工作。”* | `{"name": "张伟", "city": "上海"}` *（Schema 严格合法、姓名精准且干净停机，但城市发生偏移——坦诚呈现 0.275B 早期预训练的实体幻觉现象）* | **`finish=stop`** · `648.3 tok/s` |
+| **Flint-320M DPO (`W4A16`)** | *（同上事件抽取提示词，经 `flint serve` HTTP SSE 实测）* | 同样严格输出合法 UTF-8 流式 JSON、精准日期与 `<\|im_end\|>` 停机，存在轻微 4-bit 实体偏移（与同 32K 窗口 `90%` 合法 / `61.5%` Field EM 一致）。 | **`finish=stop`** · `787.3 tok/s` |
+| **Flint-125M Base → SFT → DPO (`BF16`)** | *“Explain in 3 concise sentences how a GPU accelerates neural network training.”* | **Base** 无限续写教材段落（`finish=length`）；**SFT** 生成结构化分段落回复并干净停机（`finish=stop`）；**DPO** 转向偏好数据青睐的编号要点格式。 | `1,414–1,417 tok/s` |
 
-原文节选自 `runs/flint_125m/samples/{base,sft,dpo}_samples.txt`（单路 CUDA Graph 解码 **`~1,400–1,418 tok/s`**）：
-
-| 测试提示词 | 阶段 | 真实生成节选与行为观察 | 停止状态 / 速率 |
-| :--- | :---: | :--- | :---: |
-| *"Explain in 3 concise sentences how a GPU accelerates neural network training."* | **Base** | *"Regressor: A simple yet effective algorithm for solving the following problems: \* **Complexing of the input data:** ... Now let's talk about some common types..."* *（典型教材续写风格，不主动停止）* | `finish=length` · `1,415 tok/s` |
-| *（同上英文提示）* | **+ SFT** | *"The simplest yet powerful machine learning model for the input data is... In summary, this computer model is a versatile and efficient programming language... from basic tasks like classification, data analysis to more advanced topics such as machine learning."* *（形成带总结段的两段式回答，并干净触发 EOS 停止！）* | **`finish=stop`** · `1,414 tok/s` |
-| *（同上英文提示）* | **+ DPO** | *"1. 'A GPU accelerating neural network learning' - This is a computer program that can train and analyze data... 2. 'The GPU accelerates neural network learning' - This is a class of algorithms that allow for the creation of large, high-dimensional models..."* *（采用人类偏好的分点编号格式，紧扣 GPU 主题）* | `finish=length` · `1,417 tok/s` |
-| *"请用简短清晰的中文解释什么是大语言模型的注意力机制（Attention）。"* | **Base / SFT / DPO** | **Base** 复读碎片句；**SFT** 学会产出 Markdown 二级标题（`## 大词义词的注意力机制`）与通顺中文段落（受限于 `0.34B` 训练量事实知识仍浅）；**DPO** 暴露出英文编号列表漂移——直接印证了 `Flint-320M` 中英均衡 + `sft_reg=0.25` 改进的必要性。 | `1,403–1,408 tok/s` |
+> **客观工程边界说明：** Flint-125M（`0.34B` tok）与 Flint-320M（`0.275B` tok）均在单张共享工作站卡上约 2 小时算力预算内从零冷启动训练（预训练 Token 数仅为 2T–36T 商业小模型的 1/30 至 1/130,000），因此开放域自由问答在 `T=0` 贪心解码下仍存在事实幻觉或局部短语重复。上述日志扎实证明的是：**100% 纯 C++20/CUDA 原生对齐引擎**已完整打通严格 ChatML 格式、精准 EOS 停机、100% JSON Schema 涌现与正 `r_w` 防漂移偏好优化。
 
 ---
 
-## 5. 一键复现命令与踩坑排查
+## 5. 精确一键复现命令与踩坑排查
 
 ```bash
-# 1. 运行 ChatML Assistant-Only SFT（Flint-125M 显存仅 ~3.4 GiB）
+# 1. 运行 Flint-320M 高密度 SFT-HQ（显存 7,154 MiB；换 configs/flint_125m.conf 仅占 3,432 MiB）
 ./build/flint sft \
-    --config configs/flint_125m.conf --config configs/vram_16g.conf \
-    --init-from "$FLINT_DATA_DIR/runs/flint_125m/anneal/final.flint" \
+    --config configs/flint_320m.conf --config configs/vram_16g.conf \
+    --init-from "$FLINT_DATA_DIR/runs/flint_320m/anneal/final.flint" \
     --tokenizer "$FLINT_DATA_DIR/tokenizer/flint_bpe_32k.ftok" \
-    --dataset "$FLINT_DATA_DIR/sft/clean/sft_train.jsonl" \
-    --output-dir "$FLINT_DATA_DIR/runs/flint_125m/sft" \
-    --steps 600 --lr 1e-4 --micro-batch 4 --grad-accum 8 --seq-len 1024
+    --dataset "$FLINT_DATA_DIR/sft/clean/sft_320m_hq.jsonl" \
+    --output-dir "$FLINT_DATA_DIR/runs/flint_320m/sft" \
+    --steps 800 --lr 6e-5 --micro-batch 4 --grad-accum 8 --seq-len 1024
 
-# 2. 运行 Reference-Logprob DPO（Flint-125M 显存仅 ~3.5 GiB；已采用推荐防漂移超参）
+# 2. 运行 Flint-320M 1:1 均衡防漂移 DPO（显存 7,532 MiB，Policy + 冻结 Ref 共用同一静态显存池）
 ./build/flint dpo \
-    --config configs/flint_125m.conf --config configs/vram_16g.conf \
-    --init-from "$FLINT_DATA_DIR/runs/flint_125m/sft/sft_final.flint" \
+    --config configs/flint_320m.conf --config configs/vram_16g.conf \
+    --init-from "$FLINT_DATA_DIR/runs/flint_320m/sft/sft_final.flint" \
     --tokenizer "$FLINT_DATA_DIR/tokenizer/flint_bpe_32k.ftok" \
-    --dataset "$FLINT_DATA_DIR/dpo/clean/dpo_train.jsonl" \
-    --output-dir "$FLINT_DATA_DIR/runs/flint_125m/dpo" \
-    --steps 200 --lr 5e-6 --beta 0.1 --sft-reg 0.25 --micro-batch 2 --grad-accum 8 --seq-len 768
+    --dataset "$FLINT_DATA_DIR/dpo/clean/dpo_320m_balanced.jsonl" \
+    --output-dir "$FLINT_DATA_DIR/runs/flint_320m/dpo" \
+    --steps 160 --lr 5e-6 --beta 0.1 --sft-reg 0.25 --micro-batch 2 --grad-accum 8 --seq-len 768
 ```
 
-| 现象 / 报错信息 | 根因定位 | 解决方案 |
+| 现象 / 问题 | 根因定位 | 解决方案 |
 | :--- | :--- | :--- |
-| DPO 阶段 `reward_w` 跌破 `-0.5` | 学习率过高或 NLL 锚定权重偏小 | 将 `--lr` 下调至 `5e-6`，同时把 `--sft-reg` 提高至 `0.20–0.25`。 |
-| SFT 后模型生成永不停止（`finish=length`） | 构造目标遮罩时误把 `<|im_end|>` 也标成了 `-100` | 确保 `chat_data.hpp` 将助手末尾 `<|im_end|>`（ID `3`）纳入计损区间，且推理开启 `stop_on_im_end = true`。 |
-| DPO 后中文提问偶发漂移成英文回答 | 偏好对语料中英文占比偏高 | 在传入 `flint dpo --dataset` 前按 1:1 平衡中英文偏好对比例。 |
+| DPO `reward_w` 跌破 `-0.5` 而 Margin 仍不断扩大 | 学习率过大或正样本 NLL 正则偏弱导致整体概率塌缩 | 将 `--lr` 降至 `5e-6` 并将 `--sft-reg` 提高至 `0.25`（320M 实测已将 `r_w` 由 `-0.525` 扭转为 `+0.4161`）。 |
+| SFT 模型一直续写直到 `max_tokens`（`finish=length`） | 目标掩码构造时误将 `<|im_end|>` 屏蔽为 `-100` | 确认 `chat_data.hpp` 将回复末尾的 `<|im_end|>`（ID `3`）纳入有效监督，且推理开启 `stop_on_im_end = true`。 |
+| DPO 后 JSON 合法率回退或中文提问漂移为英文回复 | 偏好数据集单一语种偏斜或全为自由长文本 | 执行 1:1 中英偏好对均衡（`dpo_320m_balanced.jsonl`）并配合 `--sft-reg 0.25` 稳住 SFT 结构化输出能力。 |
 
 ---
 

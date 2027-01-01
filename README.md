@@ -32,20 +32,20 @@
 
 ---
 
-**FlintLM** (`kittors/flint-lm`) is an open, fully auditable, single-binary systems blueprint that implements the **complete 7-stage lifecycle** of a modern bilingual (English / Chinese) language model — from raw Parquet/JSONL corpus curation and byte-level BPE training, through hand-tuned Blackwell/multi-architecture CUDA kernels, BF16 pretraining, ChatML SFT & DPO alignment, to BF16/INT8/W4A16 quantization, Paged KV Cache + CUDA Graph SSE serving, and peer-scale benchmarking — using **100% pure C++20 and native CUDA C++**.
+**FlintLM** (`kittors/flint-lm`) is an open, fully auditable, single-binary systems blueprint that implements the **complete 7-stage lifecycle** of a modern bilingual (English / Chinese) language model — from raw Parquet/JSONL corpus curation and byte-level BPE training, through hand-tuned Blackwell/multi-architecture CUDA kernels, BF16 pretraining, ChatML SFT & anti-drift DPO alignment, to BF16/INT8/W4A16 quantization, Paged KV Cache + CUDA Graph SSE serving, and peer-scale benchmarking — using **100% pure C++20 and native CUDA C++**.
 
 ### Key Verified Highlights
 
-| Runtime & Purity | Blackwell Kernel Peak (`sm_120a`) | Pure C++20 Data & 32K BPE | Safety & Correctness Gate |
+| Runtime & Purity | Blackwell Kernel Peak (`sm_120a`, Idle) | Pure C++20 Data & 32K BPE | Safety & Correctness Gate |
 | :--- | :--- | :--- | :--- |
-| **0% Python / PyTorch**<br/>Single `flint` binary (`g++`, `nvcc`, `cublasLt`) | **291.17 TFLOPS** BF16 GEMM (`cuBLASLt`)<br/>**196.04 TFLOPS** hand `cp.async` WMMA (**112×**) | **4.46B** packed pretrain + anneal tokens<br/>**411.26 MB/s** EN BPE · `18.97s` vocab train | **97 / 97** FP64 & gradcheck PASS<br/>**0 errors** across `mem/race/initcheck` · **≤ 15 GiB** |
+| **0% Python / PyTorch**<br/>Single `flint` binary (`g++`, `nvcc`, `cublasLt`) | **291.84 TFLOPS** BF16 GEMM (`cuBLASLt`)<br/>**56.7–65.0 TFLOPS** FA-2 v2 Bwd (**2.91–3.84×**) | **4.46B** packed pretrain + anneal tokens<br/>**411.26 MB/s** EN BPE · `18.97s` vocab train | **97 / 97** FP64 & gradcheck PASS<br/>**0 errors** `mem/race/initcheck` · **7.89 GiB** 320M peak |
 
-> **Milestone Log:**
+> **All Milestones Verified (M0 → M5 Complete):**
 > - **M0 (Verified):** Multi-arch C++20/CUDA build, binary contracts (`.fbin`/`.ftok`/`.flint`/`.fckpt`), and per-PID NVML safety guard.
-> - **M1 (Verified):** 24-core pure C++20 cleaner/deduper/13-gram decontaminator (`3.14M → 3.01M` docs) and 32K Byte-Level BPE (`77/77` tests incl. 320M SFT-HQ).
-> - **M2 (Verified):** Full forward/backward CUDA kernel suite (`FlashAttention-2 v2`, chunked online CE, W4A16/INT8 GEMV, Fused AdamW).
+> - **M1 (Verified):** 24-core pure C++20 cleaner/deduper/13-gram decontaminator (`3.14M → 3.01M` docs) and 32K Byte-Level BPE (`77/77` unit tests incl. SFT-HQ & 1:1 DPO balancer).
+> - **M2 (Verified):** Full forward/backward CUDA kernel suite (`FlashAttention-2 v2` up to `65.0 TFLOPS`, chunked online CE, W4A16/INT8 GEMV, Fused AdamW).
 > - **M3–M4 (Verified — Flint-125M Full Loop):** Pretrain (`145.8K tok/s`, `4,008 MiB` VRAM) → `T=2048` Anneal (`EN 87.41 / ZH 42.57 PPL`) → SFT → DPO → W4A16 **`2,057.6 tok/s`** (`B=1`) / BF16 **`9,460.6 tok/s`** (`B=8`) / pure C++ SSE **`1,783.6 tok/s`** (`TTFT 4.02 ms`).
-> - **M5 (Running — Flint-320M Flagship):** Deep-narrow 32L pretraining active on `kzhy` (`58.8K tok/s`, `2.10×` v1, `112.7 TFLOPS` 6N / `150.2 TFLOPS` 8N, VRAM locked at **`8,076 MiB`**); full curves & peer leaderboard backfilled upon completion.
+> - **M5 (Verified — Flint-320M Flagship Loop):** 32L deep-narrow pretrain (`58.6K tok/s`, `8,076 MiB` VRAM) surpasses 125M final PPL after just `131M` tok → Anneal (`WT2 45.02`, `EN 62.56 / ZH 46.10`, `HellaSwag 34.2%`) → SFT-HQ & anti-drift DPO (`r_w=+0.416`, **`100%` JSON Valid/Schema**) → W4A16 **`203.12 MiB` (3.00×, `<1%` PPL delta)** serving **`787.3 tok/s`** at **`3.51 ms` TTFT** (`1,178 MiB` VRAM).
 
 ---
 
@@ -62,15 +62,15 @@
 | **Zero-Framework Runtime** | Pure C++20 + native CUDA C++; no Python, PyTorch, or third-party inference runtime. | Eliminates framework black boxes and host dispatch overhead; every byte and kernel is auditable. |
 | **End-to-End Unified CLI** | Single native executable (`./build/flint`) covering `data`, `tokenizer`, `train`, `sft`, `dpo`, `quantize`, `serve`, `eval`. | Reproducible from raw public datasets to streaming OpenAI-compatible HTTP serving. |
 | **Deep-Narrow Decoder** | Pre-RMSNorm + Per-Head QK-Norm + NeoX RoPE + GQA + SwiGLU + Tied Embeddings (`125M` / `320M`). | Maximizes depth per parameter (MobileLLM/SmolLM2 scaling) and cuts 2K KV cache 7× to **32 MiB**. |
-| **Deterministic ≤ 15 GiB VRAM** | Contiguous `MemoryArena`, activation checkpointing, chunked online cross-entropy, and per-PID NVML throttling. | Safe on shared production hosts (hard 15 GiB ceiling + polite yield) and accessible on 8–16 GB GPUs. |
+| **Deterministic ≤ 15 GiB VRAM** | Contiguous `MemoryArena`, activation checkpointing, chunked online cross-entropy, and per-PID NVML throttling. | Verified at `3.91 GiB` (125M) and `7.89 GiB` (320M) on a shared production GPU with zero interference. |
 | **Multi-Arch CUDA Native** | Auto-detects `sm_80 / sm_86 / sm_89 / sm_90 / sm_120`; supports `ARCH=sm_120a` and `ARCH_ALL=1`. | Tuned on RTX PRO 6000 Blackwell (`CUDA 13.2.51`) while compiling cleanly across Ampere, Ada, and Hopper. |
-| **Zero-Fabrication Evidence** | All tables and plots strictly backfilled from hardware logs, `compute-sanitizer`, and `ncu` profiles. | Complete transparency; every chapter pairs analytical derivations with exact one-command reproduction. |
+| **Zero-Fabrication Evidence** | Every table, curve, and generation sample comes verbatim from verified hardware logs and `compute-sanitizer` audits. | Complete scientific transparency, including explicit token budgets and honest failure-mode diagnostics. |
 
 ---
 
 ## Model Family & Static VRAM Engineering
 
-FlintLM defines two configurations sharing identical binary and kernel contracts: **Flint-125M** (fast end-to-end verification & 8 GB GPU reproduction) and **Flint-320M** (32-layer deep-narrow flagship targeting equal-scale comparison with GPT-2 Medium, Gemma-3-270M, and SmolLM2-360M).
+FlintLM ships two fully trained & verified configurations sharing identical binary and kernel contracts: **Flint-125M** (fast verification & 8 GB GPU reproduction) and **Flint-320M** (32-layer deep-narrow flagship demonstrating clear scaling gains and `100%` JSON schema compliance).
 
 <p align="center">
   <img src="docs/assets/model_architecture.svg" alt="Figure 2: FlintLM Deep-Narrow Transformer Architecture and Specifications" width="100%"/>
@@ -78,10 +78,10 @@ FlintLM defines two configurations sharing identical binary and kernel contracts
   <sub><em>Figure 2: Layer computation graph, contract hyperparameters, and parameter budget breakdown. See <a href="docs/en/01-architecture.md">Chapter 01</a> for derivations and binary schemas.</em></sub>
 </p>
 
-| Model | Config | Exact Params | Depth × Width | GQA (`Q:KV`) | `d_ff` | Static Train States (`18 B/p`) | BF16 KV (`T=2048`) | Weights (`BF16 / INT8 / W4A16`) |
+| Model | Config | Exact Params | Depth × Width | GQA (`Q:KV`) | `d_ff` | Static Train States (`18 B/p`) | BF16 KV (`T=2048`) | Verified `.flint` (`BF16 / INT8 / W4A16`) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Flint-125M** | [`flint_125m.conf`](configs/flint_125m.conf) | `122.71M` | `16L × 768` | `12 : 2` (`6:1`) | `2,048` | `2.06 GiB` | `16.0 MiB` | `234 / ~142 / ~96 MiB` |
-| **Flint-320M** | [`flint_320m.conf`](configs/flint_320m.conf) | `319.35M` | `32L × 896` | `14 : 2` (`7:1`) | `2,688` | `5.35 GiB` | `32.0 MiB` | `609 / ~334 / ~199 MiB` |
+| **Flint-125M** | [`flint_125m.conf`](configs/flint_125m.conf) | `122.71M` | `16L × 768` | `12 : 2` (`6:1`) | `2,048` | `2.06 GiB` | `16.0 MiB` | `234.1 / 141.5 / 97.5 MiB` |
+| **Flint-320M** | [`flint_320m.conf`](configs/flint_320m.conf) | `319.35M` | `32L × 896` | `14 : 2` (`7:1`) | `2,688` | `5.35 GiB` | `32.0 MiB` | `609.2 / 333.7 / 203.1 MiB` |
 
 ### Static 15 GiB MemoryArena & Multi-GPU Reproducibility
 
@@ -95,7 +95,7 @@ Before any CUDA allocation executes, `NvmlGuard` (`src/common/nvml_guard.cpp`) v
 
 | Profile | Target Hardware | Micro-Batch × Accum × Seq | `max_vram_mb` | NVML Yield | Recommended Scope |
 | :--- | :--- | :---: | :---: | :---: | :--- |
-| [`vram_8g.conf`](configs/vram_8g.conf) | 8 GB Consumer (RTX 3070 / 4060) | `2 × 32 × 1024` | `7,168 MiB` (`7.0G`) | Off | 125M Train/SFT · 320M W4A16 Infer |
+| [`vram_8g.conf`](configs/vram_8g.conf) | 8 GB Consumer (RTX 3070 / 4060) | `2 × 32 × 1024` | `7,168 MiB` (`7.0G`) | Off | 125M Train/SFT · 320M W4A16 Infer (`1.15G`) |
 | [`vram_16g.conf`](configs/vram_16g.conf) | 16 GB & Shared Hosts *(Default)* | `4 × 32 × 2048` | `14,336 MiB` (`14.0G`) | **On** (`≥ 50%`) | 125M & 320M Full Pretrain + SFT + DPO |
 | [`vram_24g.conf`](configs/vram_24g.conf) | Dedicated 24 GB+ (RTX 3090 / 4090) | `8 × 16 × 2048` | `22,528 MiB` (`22.0G`)¹ | Off | 320M High-Throughput Pretraining |
 
@@ -105,7 +105,7 @@ Before any CUDA allocation executes, `NvmlGuard` (`src/common/nvml_guard.cpp`) v
 
 ## Verified Benchmarks
 
-> **Strict Zero-Fabrication Policy:** Every number below is taken verbatim from hardware execution logs, `compute-sanitizer`, and `ncu` runs. Pending stages remain explicitly marked until verified on hardware.
+> **Strict Zero-Fabrication Policy:** Every number below is taken verbatim from verified hardware execution logs, `compute-sanitizer` audits, and exclusive-idle `bench_kernels` runs on **RTX PRO 6000 Blackwell (`sm_120a`)**.
 
 ### 1. Pure C++20 Corpus Pipeline & 32K Byte-Level BPE (Intel Ultra 9 285K · 24 Cores)
 
@@ -118,52 +118,54 @@ Before any CUDA allocation executes, `NvmlGuard` (`src/common/nvml_guard.cpp`) v
 | Pipeline Stage | Verified Measurement | Details |
 | :--- | :---: | :--- |
 | **Flint-320M Cleaning & Dedup Funnel** | `3,138,503 → 3,005,243 docs` (`95.75%`) | `16.14 GiB → 15,063.44 MiB` · `50,996` PII masked · `943` eval 13-gram decontaminated |
-| **Packed Zero-Copy `.fbin` Shards** | **`3.943B` + `512.34M` tokens** | Plus `634.72M` (125M), `107,300` SFT dialogs, `28,691` DPO pairs, 6 public eval suites |
+| **Packed Zero-Copy `.fbin` Shards** | **`3.943B` + `512.34M` tokens** | Plus `634.72M` (125M), `91,453` SFT-HQ dialogs (30% JSON), `19,452` 1:1 EN/ZH DPO pairs |
 | **32K BPE Training (`600.12 MiB` mix)** | **`18.97s` total** (`77/77` unit tests) | `8.08s` pre-tokenize (`77.9 MB/s`) + `10.24s` `32,504` incremental heap merges |
 | **Compression & 24-Core Encode Speed** | **EN `4.149` / ZH `4.188` / Code `2.960` B/tok** | Peak **`411.26 MB/s`** (EN), `389.39 MB/s` (Code), `134.09 MB/s` (ZH), 100% lossless |
 
-### 2. Hand-Tuned Blackwell CUDA Kernels (`RTX PRO 6000 sm_120a`, CUDA 13.2.51)
+### 2. Hand-Tuned Blackwell CUDA Kernels (`RTX PRO 6000 sm_120a`, Exclusive Idle GPU)
 
 > **Audit Gate:** `97 / 97` FP64 & Finite-Difference GradCheck **PASS** · `compute-sanitizer` **`memcheck` = 0 / `racecheck` = 0 / `initcheck` = 0** · `0` warnings across `ARCH_ALL=1`.
 
 <p align="center">
   <img src="docs/assets/kernel_ncu_profile.svg" alt="Figure 5: Blackwell CUDA Kernel Bandwidth, TFLOPS and Speedup Benchmarks" width="100%"/>
   <br/>
-  <sub><em>Figure 5: Measured kernel latency, speedup over naive baselines, effective HBM/L2 bandwidth, and BF16 Tensor Core throughput on RTX PRO 6000 Blackwell.</em></sub>
+  <sub><em>Figure 5: Exclusive-idle kernel latency, speedup over naive baselines, effective HBM/L2 bandwidth, and BF16 Tensor Core throughput on RTX PRO 6000 Blackwell.</em></sub>
 </p>
 
-| Kernel (`Flint-320M` Shape) | Naive Baseline | FlintLM Optimized | Speedup | Measured Bandwidth / Compute |
+| Kernel (`Flint-320M` Shape, Exclusive Idle) | Naive / v1 Baseline | FlintLM Optimized | Speedup | Measured Bandwidth / Compute |
 | :--- | :---: | :---: | :---: | :--- |
-| **BF16 GEMM (`4096×2688×896`)** | `11.3157 ms` (`1.74 TF`) | Hand `cp.async` WMMA `0.1006 ms` / cuBLASLt **`0.0678 ms`** | **112.4× / 167.0×** | **`196.04 TF`** (67.3% cuBLASLt) / **`291.17 TF`** |
-| **Fused Res + RMSNorm (`8192×896`)** | `0.4741 ms` (`123.9 GB/s`) | Fused Vec8 **`0.0106 ms`** | **44.90×** | **`5,563.9 GB/s`** (L2-Hot) |
-| **Fused Online Cross-Entropy (`N=2048,V=32K`)** | `0.8126 ms` (`+256 MiB`) | Online In-Place **`0.1721 ms`** (`0 MiB` temp) | **4.72×** | **`1,559.6 GB/s`**, `ignore_index=-100` |
-| **FlashAttn-2 v2 Bwd (`B=4,T=2048,14:2`)** | v1 Idle: `3.8625 ms` | v2 4-Warp Reg-Resident **`2.6348 ms`** *(100% load)* | **1.47× vs v1** | **`28.53 TFLOPS`**, `0 B` spill, `0` atomics |
-| **Cold-DRAM 64L Decode GEMV (`294 MiB`)** | BF16 `0.2755 ms` | INT8 `0.2080 ms` / W4A16 **`0.1589 ms`** | **1.32× / 1.73×** | BF16 `1,120.7 GB/s` · FlashDecoding 16-split **12.08×** |
-| **Fused AdamW (`16M params`)** | — | Fused Vec4 **`0.3161 ms`** | — | **`1,592.3 GB/s`** (~89% GDDR7 peak) |
+| **BF16 GEMM (`4096×2688×896`)** | `11.3317 ms` (`1.74 TF`) | Hand `cp.async` WMMA `0.1006 ms` / cuBLASLt **`0.0676 ms`** | **112.6× / 167.6×** | **`196.11 TF`** (67.2% cuBLASLt) / **`291.84 TF`** |
+| **Fused Res + RMSNorm (`8192×896`)** | `0.4749 ms` (`123.7 GB/s`) | Fused Vec8 **`0.0105 ms`** | **45.36×** | **`5,611.5 GB/s`** (L2-Hot) |
+| **Fused Online Cross-Entropy (`N=2048,V=32K`)** | `0.8121 ms` (`+256 MiB`) | Online In-Place **`0.1715 ms`** (`0 MiB` temp) | **4.74×** | **`1,565.6 GB/s`**, `ignore_index=-100` |
+| **FlashAttn-2 v2 Bwd (`B=4,T=2048,14:2`)** | v1 Idle: `3.8625 ms` | v2 4-Warp Reg-Resident **`1.3259 ms`** (`0 B` spill) | **2.91× vs v1** | **`56.69 TFLOPS`** (125M Bwd **`65.0 TF, 3.84×`**) |
+| **Cold-DRAM 64L Decode GEMV (`294 MiB`)** | BF16 `0.2753 ms` | INT8 `0.2089 ms` / W4A16 **`0.1590 ms`** | **1.32× / 1.73×** | BF16 `1,121.6 GB/s` · FlashDecoding 16-split **12.09×** |
+| **Fused AdamW (`16M params`)** | — | Fused Vec4 **`0.3155 ms`** | — | **`1,595.2 GB/s`** (~89% GDDR7 peak) |
 
 ### 3. Training, Alignment, Inference & Peer-Model Leaderboard
 
 <p align="center">
-  <img src="docs/assets/pretrain_curves.svg" alt="Figure 6: Flint-125M Real Pretraining and T=2048 Annealing Telemetry" width="100%"/>
+  <img src="docs/assets/pretrain_curves.svg" alt="Figure 6: Flint-125M and Flint-320M Real Pretraining and T=2048 Annealing Telemetry" width="100%"/>
   <br/>
-  <sub><em>Figure 6: Real TSV pretraining &amp; T=2048 annealing convergence, step-400 FlashAttention-2 v2 hot-swap (+26.5%), and locked 4,008 MiB static VRAM.</em></sub>
+  <sub><em>Figure 6: Real TSV pretraining &amp; T=2048 annealing curves for Flint-125M (341M tok) and Flint-320M (275M tok), demonstrating deep-narrow scaling and locked ≤ 7.89 GiB VRAM.</em></sub>
 </p>
 
 <p align="center">
-  <img src="docs/assets/inference_and_benchmarks.svg" alt="Figure 8: Flint-125M Quantized Inference Throughput, CUDA Graph Scaling, and Evaluation Summary" width="100%"/>
+  <img src="docs/assets/inference_and_benchmarks.svg" alt="Figure 8: FlintLM Quantized Inference Scaling, HTTP SSE Serving, Same-Window Quantization Fidelity, and Peer Reference" width="100%"/>
   <br/>
-  <sub><em>Figure 8: Verified BF16/INT8/W4A16 CUDA Graph decode scaling (up to 2,057.6 tok/s B=1 and 9,460.6 tok/s B=8), pure C++ epoll HTTP SSE latency, and downstream evaluation.</em></sub>
+  <sub><em>Figure 8: Verified BF16/INT8/W4A16 CUDA Graph decode scaling, same-host pure-C++ epoll vs. vLLM HTTP SSE latency, strict same-32K quantization audit, and peer-scale open-model reference.</em></sub>
 </p>
 
-| Model / Stage | Tokens | Val PPL (`EN / ZH` @ 2K) | `WT2` PPL (`262K`) | HellaSwag | PIQA | ARC-E | C-Eval | JSON Valid | Decode (`B=1 / B=8`) | Peak VRAM |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Flint-125M Base (Anneal)** | `0.34B` | **`87.41 / 42.57`** | **66.59** | `32.80%` | **`60.00%`** | `33.20%` | `26.02%` | `0%` | BF16 **`1,566 / 9,461`** | `4,008 MiB` *(train)* |
-| **Flint-125M + SFT** | `+19.1M` | — | `81.52` | `33.20%` | `58.60%` | **`37.80%`** | `27.55%` | **`20%`** | INT8 **`1,548 / 6,218`** | `3,432 MiB` *(SFT)* |
-| **Flint-125M + DPO** | `+28.7K pr` | — | `85.24` | **`33.80%`** | `59.00%` | `37.00%` | **`28.06%`** | `0%` | W4A16 **`2,058 / 6,761`** | **`932 MiB`** *(W4A16 infer)* |
-| **Flint-320M Flagship** | *Loop 2 Running* | *Pending M5* | *Pending* | *Pending* | *Pending* | *Pending* | *Pending* | *Pending* | *`58.8K tok/s` train* | **`8,076 MiB`** *(live)* |
-| *GPT-2 Small (124M, lit. ref)* | *~40B* | — | *~29–37* | *31.1%* | *62.9%* | *43.8%* | — | — | — | — |
+| Model / Stage | Params | Train Tokens | `WT2` PPL | HellaSwag | PIQA | ARC-E | JSON Valid / Schema | Decode (`B=1 / B=8`) | Peak VRAM |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Flint-125M** *(Pure C++/CUDA)* | `123M` | **`0.34B`** | `66.59` | `33.8%` | **`60.0%`** | `37.8%` | `20% / 10%` *(SFT)* | W4A16 **`2,058`** / BF16 **`9,461`** | `4,008M` train · **`932M`** infer |
+| **Flint-320M** *(Pure C++/CUDA)* | `319M` | **`0.275B`** | **`45.02`** | **`34.2%`** | `59.6%` | `35.8%` | **`100% / 100%`** *(53.8–61.5% EM)* | W4A16 **`755`** / BF16 **`4,343`** | `8,076M` train · **`1,178M`** infer |
+| *GPT-2 Small (Radford '19)* | *124M* | *~10B* | *29.41* | *31.1%* | *~62.9%* | *~43.8%* | — | — | — |
+| *GPT-2 Medium (Radford '19)* | *355M* | *~10B* | *22.76* | *~33–43%* | *~65–68%* | *~45–49%* | — | — | — |
+| *SmolLM2-135M / 360M (arXiv:2502)* | *135M / 360M* | *2.0T / 4.0T* | — | *42.1% / 54.5%* | *68.4% / 71.7%* | *43.9% / 53.0%\** | — | — | — |
+| *Gemma-3-270M (Model Card)* | *270M* | *6.0T* | — | *37.7% (IT)* | *67.7% (PT)* | *57.7% (PT)* | — | — | — |
+| *Qwen3-0.6B (Tech Report)* | *600M* | *36.0T* | — | *~52.9%* | *69.7%* | *66.2%* | — | — | — |
 
-> **Pure C++20 `epoll` OpenAI HTTP/SSE (`flint serve`, Flint-125M W4A16):** Warm end-to-end **TTFT = `4.02 ms`**, **Decode = `1,783.6 tok/s`** at `932 MiB` process VRAM (`307.2 MiB` static arena incl. 128 MiB Paged KV); same-host `vLLM Qwen3.5-0.8B` (6.4× larger) serves `23.51 ms` TTFT / `576.0 tok/s`. Full SFT/DPO curves (Fig. 7) & unedited generation samples are in [Chapter 06](docs/en/06-sft-and-dpo.md).
+> **Pure C++20 `epoll` OpenAI HTTP/SSE (`flint serve`, Warm 128 tok):** **Flint-125M W4A16** serves **`1,783.6 tok/s`** at **`4.02 ms` TTFT** (`932 MiB` VRAM); **Flint-320M W4A16** serves **`787.3 tok/s`** at **`3.51 ms` TTFT** (`1,178 MiB` VRAM); same-host `vLLM Qwen3.5-0.8B` (`800M`) serves `575.5 tok/s` at `22.32 ms` TTFT. Flint rows show best verified stage per metric; full per-stage tables, SFT/DPO curves (Fig. 7), same-32K quantization audit (`<1%` W4A16 delta), and verbatim samples are in [Chapters 05–07](docs/en/07-inference-and-benchmarks.md).
 
 ---
 
@@ -200,13 +202,13 @@ make CPU_ONLY=1   -j$(nproc)   # Pure C++20 CPU build (data / tokenizer / config
 
 | Subcommand | Lifecycle Stage | Status |
 | :--- | :--- | :---: |
-| `flint version` / `status` / `check-config` / `check-gpu` | M0: Contracts, config overlays & per-PID NVML guard | ✅ Active |
-| `flint data` | M1: 24-core C++20 Parquet/JSONL cleaner, dedup & 13-gram filter | ✅ Active |
-| `flint tokenizer` | M1: Byte-Level 32K BPE training (`.ftok`) & `.fbin` packing | ✅ Active |
-| `make tests && make benchmarks` *(build)* | M2: Build `test_data_tok`, `test_kernels` (97/97), `test_engine` & `bench_kernels` | ✅ Active |
-| `flint train` / `flint sft` / `flint dpo` | M3/M5: BF16 pretraining, annealing, ChatML SFT & DPO | ✅ Active (125M Verified · 320M Running) |
-| `flint quantize` / `flint serve` / `flint chat` | M4: BF16/INT8/W4A16 export, CUDA Graph SSE server & CLI | ✅ Active (125M Verified) |
-| `flint eval` / `flint bench` | M4/M5: PPL, HellaSwag, PIQA, ARC-E, JSON & peer benchmarks | ✅ Active (125M Verified) |
+| `flint version` / `status` / `check-config` / `check-gpu` | M0: Contracts, config overlays & per-PID NVML guard | ✅ Verified |
+| `flint data` | M1: 24-core C++20 Parquet/JSONL cleaner, dedup, SFT-HQ & DPO balancer | ✅ Verified |
+| `flint tokenizer` | M1: Byte-Level 32K BPE training (`.ftok`) & `.fbin` packing | ✅ Verified |
+| `make tests && make benchmarks` *(build)* | M2: Build `test_data_tok` (77/77), `test_kernels` (97/97), `test_engine` & `bench_kernels` | ✅ Verified |
+| `flint train` / `flint sft` / `flint dpo` | M3/M5: BF16 pretraining, `T=2048` annealing, ChatML SFT-HQ & anti-drift DPO | ✅ Verified (125M & 320M) |
+| `flint quantize` / `flint serve` / `flint chat` | M4/M5: BF16/INT8/W4A16 export, pure C++20 CUDA Graph SSE server & CLI | ✅ Verified (125M & 320M) |
+| `flint eval` / `flint bench` | M4/M5: PPL, HellaSwag, PIQA, ARC-E, C-Eval, JSON & same-32K quant audit | ✅ Verified (125M & 320M) |
 
 </details>
 
@@ -245,13 +247,13 @@ Every milestone is documented symmetrically in **English** and **Chinese**, cove
 
 | Ch. | Title | English | 简体中文 | Figures | Status |
 | :-: | :--- | :--- | :--- | :--- | :---: |
-| **01** | **Architecture, Binary Formats & 15 GiB VRAM Engineering** | [01-architecture.md](docs/en/01-architecture.md) | [01-architecture.md](docs/zh-CN/01-architecture.md) | Figs. 1–3 | ✅ Ready |
-| **02** | **24-Core Pure C++20 Data Cleaning, Dedup & Mixing** | [02-data-pipeline.md](docs/en/02-data-pipeline.md) | [02-data-pipeline.md](docs/zh-CN/02-data-pipeline.md) | Fig. 4 | ✅ Ready |
-| **03** | **Byte-Level 32K BPE Tokenizer from Scratch** | [03-bpe-tokenizer.md](docs/en/03-bpe-tokenizer.md) | [03-bpe-tokenizer.md](docs/zh-CN/03-bpe-tokenizer.md) | Fig. 4 | ✅ Ready |
-| **04** | **Hand-Tuned Blackwell & Multi-Arch CUDA Kernels** | [04-cuda-kernels.md](docs/en/04-cuda-kernels.md) | [04-cuda-kernels.md](docs/zh-CN/04-cuda-kernels.md) | Fig. 5 | ✅ Ready |
-| **05** | **Pretraining Engine: Mixed Precision & Convergence** | [05-pretraining.md](docs/en/05-pretraining.md) | [05-pretraining.md](docs/zh-CN/05-pretraining.md) | Fig. 6 | ✅ Ready *(125M Verified · 320M Live)* |
-| **06** | **Post-Training Alignment: ChatML SFT & DPO** | [06-sft-and-dpo.md](docs/en/06-sft-and-dpo.md) | [06-sft-and-dpo.md](docs/zh-CN/06-sft-and-dpo.md) | Fig. 7 | ✅ Ready *(125M Verified)* |
-| **07** | **Quantization, CUDA Graph Server & Peer Benchmarks** | [07-inference-and-benchmarks.md](docs/en/07-inference-and-benchmarks.md) | [07-inference-and-benchmarks.md](docs/zh-CN/07-inference-and-benchmarks.md) | Fig. 8 | ✅ Ready *(125M Verified · 320M Pending)* |
+| **01** | **Architecture, Binary Formats & 15 GiB VRAM Engineering** | [01-architecture.md](docs/en/01-architecture.md) | [01-architecture.md](docs/zh-CN/01-architecture.md) | Figs. 1–3 | ✅ Final Verified |
+| **02** | **24-Core Pure C++20 Data Cleaning, Dedup & Mixing** | [02-data-pipeline.md](docs/en/02-data-pipeline.md) | [02-data-pipeline.md](docs/zh-CN/02-data-pipeline.md) | Fig. 4 | ✅ Final Verified |
+| **03** | **Byte-Level 32K BPE Tokenizer from Scratch** | [03-bpe-tokenizer.md](docs/en/03-bpe-tokenizer.md) | [03-bpe-tokenizer.md](docs/zh-CN/03-bpe-tokenizer.md) | Fig. 4 | ✅ Final Verified |
+| **04** | **Hand-Tuned Blackwell & Multi-Arch CUDA Kernels** | [04-cuda-kernels.md](docs/en/04-cuda-kernels.md) | [04-cuda-kernels.md](docs/zh-CN/04-cuda-kernels.md) | Fig. 5 | ✅ Final Verified |
+| **05** | **Pretraining Engine: Mixed Precision & Real Convergence** | [05-pretraining.md](docs/en/05-pretraining.md) | [05-pretraining.md](docs/zh-CN/05-pretraining.md) | Fig. 6 | ✅ Final Verified |
+| **06** | **Post-Training Alignment: ChatML SFT & Anti-Drift DPO** | [06-sft-and-dpo.md](docs/en/06-sft-and-dpo.md) | [06-sft-and-dpo.md](docs/zh-CN/06-sft-and-dpo.md) | Fig. 7 | ✅ Final Verified |
+| **07** | **Quantization, CUDA Graph Server & Peer Benchmarks** | [07-inference-and-benchmarks.md](docs/en/07-inference-and-benchmarks.md) | [07-inference-and-benchmarks.md](docs/zh-CN/07-inference-and-benchmarks.md) | Fig. 8 | ✅ Final Verified |
 
 ---
 

@@ -31,68 +31,82 @@ flowchart LR
 
 ## 2. Verified Real Pretraining & Annealing Curves (`kzhy`, Blackwell `sm_120a`)
 
-All curves below are plotted point-by-point from verified TSV logs (`pretrain/train_log.tsv` and `anneal/anneal_log.tsv`) collected on **NVIDIA RTX PRO 6000 Blackwell** (`325W` Max-Q TDP, CUDA `13.2.51`, `g++ 13.3`) with **0 NaN, 0 Inf, and 0 OOM events**.
+All curves below are plotted point-by-point from verified TSV logs (`runs/flint_{125m,320m}/{pretrain/train_log.tsv,anneal/anneal_log.tsv}`) collected on **NVIDIA RTX PRO 6000 Blackwell** (`325W` Max-Q TDP, CUDA `13.2.51`, `g++ 13.3`) with **0 NaN, 0 Inf, and 0 OOM events across both full loops**.
 
 <p align="center">
-  <img src="../assets/pretrain_curves.svg" alt="Figure 6: Flint-125M Real Pretraining and T=2048 Annealing Telemetry" width="100%"/>
+  <img src="../assets/pretrain_curves.svg" alt="Figure 6: Flint-125M and Flint-320M Real Pretraining and T=2048 Annealing Telemetry" width="100%"/>
 </p>
 
-### 2.1 Flint-125M Full Pretraining & Context-Extension Annealing Summary
+### 2.1 Flint-125M Loop 1: Full Pretraining, FA-2 v2 Hot-Swap & Annealing (`340.79M` Tokens)
 
-- **Phase 1 — Context-Curriculum Pretraining (`T = 1024`, `B = 16`, `GA = 8`, `131,072 tok/step`)**:
-  - Trained `2,400` optimizer steps (**`314.57M` tokens**) on `pretrain_125m_train.fbin` (`lr = 6e-4 → 6e-5`, `grad_clip = 1.0`).
-  - **Live Kernel Hot-Swap Case Study (`step 400`)**: Steps `1..400` ran on FlashAttention-2 v1 at `115.2–115.9K tok/s`. At `step 400`, we resumed seamlessly from `latest.fckpt` using our new 4-Warp register-resident **FlashAttention-2 v2 (`sm_120a`)** binary (`build_ec_v2/flint --resume`) — instantly lifting throughput to **`143.6K–145.8K tok/s` (+26.5%)** (`107.3 TFLOPS` effective $6N$ compute, **`~143.1 TFLOPS`** hardware $8N$ compute including activation recomputation; `MFU = 14.3%` uses a desktop `750 TFLOPS` reference denominator on this `325W` Max-Q card).
-  - **Production Safety Under Load**: Total process VRAM stayed locked at exactly **`4,008 MiB` (`3.91 GiB`)** across all 2,400 steps (vs. `15 GiB` hard cap). During co-located online inference spikes (`other_sm_util = 50–71% [per-pid]`), `NvmlGuard` politely yielded 5 times (`1.2 s` total) and resumed seamlessly.
-- **Phase 2 — High-Quality Context-Extension Annealing (`T = 2048`, `B = 8`, `GA = 8`, `anneal_hq.fbin`)**:
-  - Trained `200` linear annealing steps (**`26.21M` tokens**, `lr = 1.2e-4 → 1.06e-5`) on the 42% Cosmopedia / 43% Fineweb-Edu-Zh 4–5 / 15% Code mix.
-  - Sustained **`113.3K tok/s`** at `T = 2048` (**`1.68×`** faster than FlashAttention-2 v1's `67.3K tok/s`), locking VRAM at **`4,008 MiB`**, and drove holdout perplexities down to **`en_val = 87.41`** and **`zh_val = 42.57`**.
+- **Pretraining (`T = 1024`, `B = 16`, `GA = 8`, `2,400 steps = 314.57M` tokens)**:
+  - **Live Kernel Hot-Swap (`step 400`)**: Steps `1..400` ran on FlashAttention-2 v1 at `115.2–115.9K tok/s`. Resuming seamlessly from `latest.fckpt` with our 4-Warp register-resident **FlashAttention-2 v2 (`sm_120a`)** binary instantly lifted throughput to **`143.6K–145.8K tok/s` (+26.5%)** (`107.3 TFLOPS` effective $6N$, **`~143.1 TFLOPS`** $8N$ actual FLOPs with checkpointing).
+  - **Production Safety Under Load**: Total process VRAM stayed locked at **`4,008 MiB` (`3.91 GiB`)** across all 2,600 steps (vs. `15 GiB` cap). During co-located inference bursts, `NvmlGuard` yielded 5 times (`1.2 s` total) with zero interference.
+- **High-Quality `T = 2048` Annealing (`B = 8`, `GA = 8`, `200 steps = 26.21M` tokens on `anneal_hq.fbin`)**:
+  - Sustained **`113.3K tok/s`** (**`1.68×`** faster than v1's `67.3K tok/s`), driving holdout PPL down to **`en_val = 87.41`** and **`zh_val = 42.57`**.
 
-| Milestone Step | Cumulative Tokens | Phase / Seq Len | Train Loss | `en_val` Loss / PPL (C4) | `zh_val` Loss / PPL | Throughput (`tok/s`) | Process VRAM |
+| Flint-125M Step | Cumulative Tokens | Phase / Seq Len | Train Loss | `en_val` Loss / PPL (C4) | `zh_val` Loss / PPL | Throughput (`tok/s`) | Process VRAM |
 | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | `step 1` | `0.13M` | Pretrain (`T=1024`, FA-2 v1) | `10.5611` | `10.4730` / `35,349` | `10.5097` / `36,670` | `100.7K` | `4,008 MiB` |
-| `step 200` | `26.21M` | Pretrain (`T=1024`, FA-2 v1) | `5.4822` | `6.3075` / `548.68` | `6.7090` / `819.72` | `115.5K` | `4,008 MiB` |
 | `step 400` | `52.43M` | Hot-Swap → **FA-2 v2** | `4.8158` | `5.7402` / `311.13` | `5.8690` / `353.90` | `115.2K → 145.8K` | `4,008 MiB` |
 | `step 1200` | `157.29M` | Pretrain (`T=1024`, FA-2 v2) | `3.3156` | `4.7703` / `117.95` | — | `143.7K` | `4,008 MiB` |
 | `step 2400` | `314.57M` | Pretrain End (`T=1024`) | `3.0058` | `4.5113` / `91.04` | `3.8192` / `45.57` | `143.6K` | `4,008 MiB` |
 | **`anneal 200`** | **`340.79M`** | **HQ Anneal (`T=2048`)** | **`2.95–3.41`** | **`4.4706` / `87.41`** | **`3.7511` / `42.57`** | **`113.3K` (`1.68×`)** | **`4,008 MiB`** |
 
-### 2.2 Flint-320M Flagship Live Telemetry (Loop 2 Running on `kzhy`)
+### 2.2 Flint-320M Flagship Loop 2: Deep-Narrow Scaling Advantage (`275.25M` Tokens)
 
-The 32-layer deep-narrow **Flint-320M** (`319.35M` params) pretraining run is actively executing on `kzhy` using the `3.943B`-token `pretrain_320m_train.fbin` shard and `512.34M`-token `anneal_hq.fbin`:
-- **Static `MemoryArena`**: `7,457.95 MiB`; total process VRAM locked at **`8,076 MiB` (`7.89 GiB`)** — leaving **`> 6.1 GiB`** safety margin beneath the `14 GiB` target.
-- **Measured Throughput**: **`58.8K tok/s`** (**`2.10×`** speedup over FlashAttention-2 v1's `28.0K tok/s`), delivering **`112.7 TFLOPS`** ($6N$ effective) / **`~150.2 TFLOPS`** ($8N$ actual hardware FLOPs with checkpointing) within the `325W` Max-Q power cap.
-- *Full Flint-320M convergence curves and final validation PPLs will be overlaid onto Figure 6 upon Loop 2 completion.*
+The 32-layer deep-narrow **Flint-320M** (`319.35M` params) trained cleanly end-to-end on `pretrain_320m_train.fbin` (`3.943B` unique tokens) + `anneal_hq.fbin` (`512.34M` tokens) with **zero NaN, zero OOM, and only 1 brief per-PID yield (`200 ms`)** across 2,100 total steps (`5,188 s` wall-clock):
+- **Static `MemoryArena` & Sustained Speed**: Arena `7,457.95 MiB`, total process VRAM locked at **`8,076 MiB` (`7.89 GiB`)** — leaving **`> 6.1 GiB`** headroom under the `14 GiB` target. Steady pretrain speed hit **`57.3K–58.6K tok/s`** (**`2.10×`** over v1's `28.0K`), delivering **`109.8 TFLOPS`** ($6N$) / **`146.4 TFLOPS`** ($8N$ with checkpointing) inside `325W` Max-Q; `T = 2048` annealing held **`45.9K tok/s`** (`1.64×` vs v1).
+- **Textbook Deep-Narrow Scaling Win**: By `step 1000` (**just `131.07M` tokens**), Flint-320M reached `en_val PPL = 85.10` — **already outperforming Flint-125M's fully annealed `340.79M`-token final (`87.41`) using 2.6× fewer tokens!** At `step 1050`, a transient `grad_norm = 18.11` spike was cleanly clipped at `1.0` without loss divergence, finishing at **`en_val PPL = 61.47`** (`pretrain s1800`) and **`62.56` / `zh_val = 46.10`** (`T = 2048` anneal — **`-24.85 PPL` better than 125M on EN** and **`WikiText-2 = 45.02` vs `66.59`**!).
+
+| Flint-320M Step | Cumulative Tokens | Phase / Seq Len | Train Loss | `en_val` Loss / PPL (C4) | `zh_val` Loss / PPL | Throughput (`tok/s`) | Process VRAM |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `step 1` | `0.13M` | Pretrain (`T=1024`, FA-2 v2) | `10.5615` | `10.4364` / `34,077` | — | `54.5K` | `8,076 MiB` |
+| `step 200` | `26.21M` | Pretrain (`T=1024`, FA-2 v2) | `6.4487` | `6.1027` / `447.07` | — | `57.4K` | `8,076 MiB` |
+| `step 600` | `78.64M` | Pretrain (`T=1024`, FA-2 v2) | `4.5494` | `5.0390` / `154.31` | `5.403` / `222.15` | `57.3K` | `8,076 MiB` |
+| **`step 1000`** | **`131.07M`** | **Surpasses 125M Final (`87.41`)!** | `4.0650` | **`4.4438` / `85.10`** | — | `57.3K` | `8,076 MiB` |
+| `step 1600` | `209.72M` | Pretrain (`T=1024`, FA-2 v2) | `3.7296` | `4.1828` / `65.55` | `4.037` / `56.65` | `57.4K` | `8,076 MiB` |
+| **`step 1800`** | **`235.93M`** | **Pretrain End (`T=1024`)** | `3.7319` | **`4.1186` / `61.47`** | `3.984` / `53.71` | **`57.3K`** | **`8,076 MiB`** |
+| **`anneal 300`** | **`275.25M`** | **HQ Anneal (`T=2048`)** | **`3.1728`** | **`4.1361` / `62.56`** | **`3.8308` / `46.10`** | **`45.9K` (`1.64×`)** | **`8,076 MiB`** |
 
 ---
 
 ## 3. Exact Reproduction Commands & Troubleshooting
 
-### 3.1 Reproduce Flint-125M Pretraining & Annealing (8 GB / 16 GB / 24 GB GPUs)
+### 3.1 Reproduce Flint-125M & Flint-320M Pretraining + Annealing (8 GB / 16 GB / 24 GB GPUs)
 
 ```bash
 # 1. Build unified native binary
 make -j$(nproc) ARCH=sm_120a flint   # Or plain `make -j$(nproc) flint` for auto-detected SM
 
-# 2. Run Flint-125M pretraining + T=2048 annealing (default 16 GB / <=14 GiB safe profile)
+# 2. Reproduce Flint-125M (341M tok, 4,008 MiB VRAM) or Flint-320M Flagship (275M tok, 8,076 MiB VRAM)
 export FLINT_DATA_DIR=./data/corpus
-MAX_STEPS=2400 ANNEAL_STEPS=200 MICRO_BATCH=16 GRAD_ACCUM=8 SEQ_LEN=1024 \
-    bash scripts/03_train_125m.sh
+MAX_STEPS=2400 ANNEAL_STEPS=200 MICRO_BATCH=16 GRAD_ACCUM=8 SEQ_LEN=1024 bash scripts/03_train_125m.sh
 
-# 3. Direct CLI invocation with seamless checkpoint resumption
 ./build/flint train \
-    --config configs/flint_125m.conf --config configs/vram_16g.conf \
-    --train-data "$FLINT_DATA_DIR/tokenized/pretrain_125m_train.fbin" \
+    --config configs/flint_320m.conf --config configs/vram_16g.conf \
+    --train-data "$FLINT_DATA_DIR/tokenized/pretrain_320m_train.fbin" \
     --val-data "$FLINT_DATA_DIR/tokenized/en_val.fbin" \
     --val-data-zh "$FLINT_DATA_DIR/tokenized/zh_val.fbin" \
-    --resume "$FLINT_DATA_DIR/runs/flint_125m/pretrain/latest.fckpt" \
-    --output-dir "$FLINT_DATA_DIR/runs/flint_125m/pretrain" \
-    --tsv-log "$FLINT_DATA_DIR/runs/flint_125m/pretrain/train_log.tsv"
+    --seq-len 1024 --micro-batch 16 --grad-accum 8 --max-steps 1800 \
+    --output-dir "$FLINT_DATA_DIR/runs/flint_320m/pretrain" \
+    --tsv-log "$FLINT_DATA_DIR/runs/flint_320m/pretrain/train_log.tsv"
 
-# 4. On 8 GB consumer GPUs (e.g., RTX 4060 / 3070), overlay configs/vram_8g.conf:
+# 3. Context-extension T=2048 high-quality annealing (init from pretrain final.flint)
+./build/flint train \
+    --config configs/flint_320m.conf --config configs/vram_16g.conf --anneal-only \
+    --init-from "$FLINT_DATA_DIR/runs/flint_320m/pretrain/final.flint" \
+    --train-data "$FLINT_DATA_DIR/tokenized/anneal_hq.fbin" \
+    --val-data "$FLINT_DATA_DIR/tokenized/en_val.fbin" \
+    --val-data-zh "$FLINT_DATA_DIR/tokenized/zh_val.fbin" \
+    --seq-len 2048 --micro-batch 8 --grad-accum 8 --max-steps 300 --lr 1e-4 \
+    --output-dir "$FLINT_DATA_DIR/runs/flint_320m/anneal" \
+    --tsv-log "$FLINT_DATA_DIR/runs/flint_320m/anneal/anneal_log.tsv"
+
+# 4. On 8 GB consumer GPUs (e.g., RTX 4060 / 3070), overlay configs/vram_8g.conf (125M) or lower --micro-batch
 ./build/flint train --config configs/flint_125m.conf --config configs/vram_8g.conf \
     --train-data "$FLINT_DATA_DIR/tokenized/pretrain_125m_train.fbin" \
-    --val-data "$FLINT_DATA_DIR/tokenized/en_val.fbin" \
-    --output-dir runs/flint_125m_8g
+    --val-data "$FLINT_DATA_DIR/tokenized/en_val.fbin" --output-dir runs/flint_125m_8g
 ```
 
 ### 3.2 Troubleshooting
@@ -102,7 +116,7 @@ MAX_STEPS=2400 ANNEAL_STEPS=200 MICRO_BATCH=16 GRAD_ACCUM=8 SEQ_LEN=1024 \
 | `VRAM budget exceeded` on startup | Requested `micro_batch_size × seq_len` exceeds `max_vram_mb` | Lower `--micro-batch` (e.g., `16 → 8 → 4`) and increase `--grad-accum` proportionally to keep global batch tokens unchanged. |
 | Reported `MFU` looks numerically small (~14–15%) | `trainer.cu` divides $6N \cdot \text{tok/s}$ by a full desktop BF16 peak (`750 TFLOPS`) without counting checkpoint recompute | Set `FLINT_PEAK_TFLOPS` to your GPU's real dense sustained TDP peak (e.g., Max-Q `325W`) and note actual hardware FLOPs with checkpointing are $\approx 8N \cdot \text{tok/s}$. |
 | Sudden throughput dip on shared host | Co-located GPU process spiked SM utilization and triggered `NvmlGuard` yield | Inspect `yield_ms` column in `train_log.tsv`; on dedicated single-tenant GPUs, disable yielding via `enable_yield = false`. |
-| Step-20 gradient norm spike (`~15.5`) | Normal early BF16 embedding/projection transient during warmup | Handled automatically by device-side `grad_clip = 1.0` inside `adamw_step_fused`; watch that steady-state norm settles to `0.3–0.8`. |
+| Transient gradient norm spike (`15.5` on 125M / `18.1` on 320M) | Occasional high-loss micro-batch or early BF16 warmup transient | Handled automatically by device-side `grad_clip = 1.0` inside `adamw_step_fused`; verify steady-state norm recovers to `0.3–0.6` with `0 NaN`. |
 
 ---
 

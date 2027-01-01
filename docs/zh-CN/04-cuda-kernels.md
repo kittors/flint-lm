@@ -40,24 +40,24 @@
   <img src="../assets/kernel_ncu_profile.svg" alt="图 5：Blackwell CUDA 算子加速比、有效带宽、Tensor Core 算力与量化解码延迟" width="100%"/>
 </p>
 
-### 2.1 全量算子实测对照表（除标注外均为独占空闲 GPU 实测）
+### 2.1 全量算子实测对照表（`sm_120a` 纯净独占空闲 GPU，`util = 0%`）
 
 | 算子与张量形状（Flint-320M） | 朴素基线实现 | FlintLM 优化内核 | 加速比 | 实测吞吐与硬件备注 |
 | :--- | :--- | :--- | :---: | :--- |
-| **融合残差 + RMSNorm 前向** (`8192×896`) | 朴素 2-kernel：`0.4741 ms` (`123.9 GB/s`) | Fused Vec8：**`0.0106 ms`** | **44.90×** | **`5,563.9 GB/s`**（命中 L2）；反向 `0.0424 ms` (`1,386.3 GB/s`) |
-| **融合 NeoX RoPE 前向** (`B=4,T=2048,14:2,D=64`) | — | 原地融合：**`0.0112 ms`** | — | **`2,987.1 GB/s`**（命中 L2，零额外缓冲） |
-| **融合 SwiGLU 前向** (`8192×2688`) | 朴素标量：`0.0494 ms` (`2,676.0 GB/s`) | Fused Vec8：**`0.0216 ms`** | **2.29×** | **`6,129.4 GB/s`**（命中 L2）；反向 `0.1168 ms` (`1,885.5 GB/s`) |
-| **融合在线 Cross-Entropy** (`N=2048,V=32768`) | 朴素 FP32 (`+256 MiB` 临时)：`0.8126 ms` | 在线融合 (`0 MiB` 临时)：**`0.1721 ms`** | **4.72×** | **`1,559.6 GB/s`**，原地 `dlogits == logits` 写回 |
-| **BF16 GEMM（手写 WMMA）** (`4096×2688×896`) | 朴素 SIMT：`11.3157 ms` (`1.74 TFLOPS`) | `cp.async` 双缓冲 WMMA：**`0.1006 ms`** | **112.43×** | **`196.04 TFLOPS`**（达 cuBLASLt 的 **67.3%**！） |
-| **BF16 GEMM（cuBLASLt）** (`4096×2688×896`) | 朴素 SIMT：`11.3157 ms` (`1.74 TFLOPS`) | cuBLASLt 启发式缓存：**`0.0678 ms`** | **167.00×** | **`291.17 TFLOPS`**（默认生产主力路径） |
-| **Decode LMHead (`M=1`, L2-Hot)** (`32768×896`) | cuBLASLt BF16：`0.0123 ms` | BF16 `0.0107` / INT8 **`0.0095`** / W4A16 `0.0099 ms` | **1.15–1.29×** | 手写 BF16 达 **`5,506 GB/s`** |
-| **Decode 64 层 Cold-DRAM** (`294 MiB > 128 MiB L2`) | BF16 Vec8：`0.2755 ms` (`1,120.7 GB/s`) | INT8 `0.2080 ms` / W4A16 **`0.1589 ms`** | **1.32× / 1.73×** | 突破 L2 容量后量化带来真实 GDDR7 带宽红利 |
-| **FlashDecoding 分页注意力** (`T=2048, GQA 14:2`) | 1 split：`0.2714 ms` | 16 splits：**`0.0225 ms`** | **12.08×** | 设备端 `block_table` / `seq_lens`（CUDA Graph 兼容） |
-| **融合 AdamW 更新** (`16M 参数`) | — | Fused Vec4：**`0.3161 ms`** | — | **`1,592.3 GB/s`**（达 Blackwell GDDR7 理论峰值 ~**89%**） |
-| **FlashAttn-2 v1（独占空闲）** (`B=4, T=1024 / 2048`) | 朴素 $O(N^2)$ `T=1024`：`3.8606 ms` | v1 Fwd `T=1024`：`0.2700 ms` (**14.30×**) | **14.30×** | `T=2048`：Fwd `0.8603 ms` (`34.95 TF`) / Bwd `3.8625 ms` (`19.46 TF`) |
-| **FlashAttn-2 v2 (`sm_120a`, 100% 并发争抢)\*** | 朴素 $O(N^2)$ `T=1024`：`8.6736 ms` | v2 Fwd `T=1024`：`0.4012 ms` (**21.62×**) | **21.62×** | `T=2048` Bwd：**`2.6348 ms` (`28.53 TF`，反超独占 v1 1.47×！)** |
+| **融合残差 + RMSNorm 前向** (`8192×896`) | 朴素 2-kernel：`0.4749 ms` (`123.7 GB/s`) | Fused Vec8：**`0.0105 ms`** | **45.36×** | **`5,611.5 GB/s`**（命中 L2）；反向 `0.0426 ms` (`1,378.4 GB/s`) |
+| **融合 NeoX RoPE 前向** (`B=4,T=2048,14:2,D=64`) | — | 原地融合：**`0.0112 ms`** | — | **`2,985.0 GB/s`**（命中 L2，零额外缓冲） |
+| **融合 SwiGLU 前向** (`8192×2688`) | 朴素标量：`0.0491 ms` (`2,690.2 GB/s`) | Fused Vec8：**`0.0214 ms`** | **2.29×** | **`6,166.4 GB/s`**（命中 L2）；反向 `0.1153 ms` (`1,909.5 GB/s`) |
+| **融合在线 Cross-Entropy** (`N=2048,V=32768`) | 朴素 FP32 (`+256 MiB` 临时)：`0.8121 ms` | 在线融合 (`0 MiB` 临时)：**`0.1715 ms`** | **4.74×** | **`1,565.6 GB/s`**，原地 `dlogits == logits` 写回 |
+| **BF16 GEMM（手写 WMMA）** (`4096×2688×896`) | 朴素 SIMT：`11.3317 ms` (`1.74 TFLOPS`) | `cp.async` 双缓冲 WMMA：**`0.1006 ms`** | **112.63×** | **`196.11 TFLOPS`**（达 cuBLASLt 的 **67.2%**！） |
+| **BF16 GEMM（cuBLASLt）** (`4096×2688×896`) | 朴素 SIMT：`11.3317 ms` (`1.74 TFLOPS`) | cuBLASLt 启发式缓存：**`0.0676 ms`** | **167.61×** | **`291.84 TFLOPS`**（默认生产主力路径） |
+| **Decode LMHead (`M=1`, L2-Hot)** (`32768×896`) | cuBLASLt BF16：`0.0123 ms` | BF16 `0.0106` / INT8 **`0.0095`** / W4A16 `0.0098 ms` | **1.16–1.30×** | 手写 BF16 达 **`5,523.5 GB/s`** |
+| **Decode 64 层 Cold-DRAM** (`294 MiB > 128 MiB L2`) | BF16 Vec8：`0.2753 ms` (`1,121.6 GB/s`) | INT8 `0.2089 ms` / W4A16 **`0.1590 ms`** | **1.32× / 1.73×** | 突破 L2 容量后量化带来真实 GDDR7 带宽红利 |
+| **FlashDecoding 分页注意力** (`T=2048, GQA 14:2`) | 1 split：`0.2717 ms` | 16 splits：**`0.0225 ms`** | **12.09×** | 设备端 `block_table` / `seq_lens`（CUDA Graph 兼容） |
+| **融合 AdamW 更新** (`16M 参数`) | — | Fused Vec4：**`0.3155 ms`** | — | **`1,595.2 GB/s`**（达 Blackwell GDDR7 理论峰值 ~**89%**） |
+| **FlashAttn-2 v2 (`sm_120a`, 320M `T=1024`)** | 朴素 `3.8563 ms` / v1 `0.2700 ms` | v2 Fwd **`0.2093 ms`** / Bwd **`0.5331 ms`** | **18.43×** (`2.26×` 反向) | 前向 **`35.91–36.01 TF`** (`1.29×` v1) · 反向 **`35.25–35.36 TF`** |
+| **FlashAttn-2 v2 (`sm_120a`, 320M `T=2048`)** | v1 Fwd `0.8603` / Bwd `3.8625 ms` | v2 Fwd **`0.6630 ms`** / Bwd **`1.3259 ms`** | **1.30× / 2.91×** | 前向 **`45.35 TF`** · 反向 **`56.69 TFLOPS`**（125M 反向 **`65.0 TF, 3.84×`**） |
 
-<sub>\* FlashAttention-2 v2 采集时正与 Flint-125M 预训练并发争抢（整卡 GPU 利用率 100%）；即便在满载争抢下，v2 反向依然比独占空闲的 v1 快 1.47×（在 Flint-125M `B=8, T=2048` 上反向总耗时由独占旧版 `7.62 ms` 降至并发新版 `4.43 ms`）。</sub>
+<sub>注：全部条目于 `kzhy` 独占空闲窗口（`nvidia-smi util=0%`）连续 2 次复测（偏差 `< 0.5%`），并经独立复跑核验（偏差 `< 0.4%`）。</sub>
 
 ---
 
@@ -68,7 +68,7 @@
 朴素实现需要先将 `residual_out = residual_in + delta` 写回全局显存，再在第二个 RMSNorm 内核中重新读出。`rmsnorm.cu` 直接融合两步并按维度分派两条专用高速路径：
 
 - **Warp-per-Row 路径（`dim <= 128`，覆盖 Per-Head QK-Norm `head_dim = 64`）**：单个 32 线程 Warp 负责一整条注意力头（每 Lane 仅持有 2 个标量），输入驻留寄存器、通过 `__shfl_xor_sync` 完成方差规约后直接写回——**0 字节共享内存、0 次 `__syncthreads()`**。
-- **单遍 Vec8 Block-per-Row 路径（`dim = 768 / 896`）**：每个线程以 128-bit `uint4`（`Bf16Vec8`）一次性将 8 个 BF16 载入寄存器数组 `reg_x[]`，FP32 累加平方和并广播 `inv_rms = rsqrtf(mean_sq + eps)` 后直接乘权重写回，绝不二次回读输入。借助 Blackwell 128 MiB L2 缓存，有效带宽飙升至 **`5,563.9 GB/s`**（相对朴素双内核加速 **44.90×**）。
+- **单遍 Vec8 Block-per-Row 路径（`dim = 768 / 896`）**：每个线程以 128-bit `uint4`（`Bf16Vec8`）一次性将 8 个 BF16 载入寄存器数组 `reg_x[]`，FP32 累加平方和并广播 `inv_rms = rsqrtf(mean_sq + eps)` 后直接乘权重写回，绝不二次回读输入。借助 Blackwell 128 MiB L2 缓存，有效带宽飙升至 **`5,611.5 GB/s`**（相对朴素双内核加速 **45.36×**）。
 
 ### 3.2 FlashAttention-2 v1 → v2：攻克 GQA 反向并行瓶颈（`src/kernels/flash_attn.cu`）
 
@@ -104,10 +104,10 @@ flowchart LR
 | `flash_attn_bwd_dq_wmma64_reg_kernel` | `Br=64, Bc=32`, 4W | `127` | `33,280 B` | `0 B` | `Q`、`dO`、`dQ` 永久驻留 Warp 寄存器 → 提升至 **3 blocks/SM** |
 | `flash_attn_bwd_dkdv_wmma64_reg_kernel` | `Bc=32, Br=64`, 4W | `166` | `47,616 B` | `0 B` | `K, V, dK, dV` 永久驻留寄存器；直接算 $S^\top = KQ^\top$ 与 $dP^\top = V dO^\top$ **零转置**；2×2 分区消除 GQA 波次尾差且 **0 次 `atomicAdd`** |
 
-实测立竿见影：Flint-320M（`B=4, T=2048`）反向延迟从独占 v1 的 `3.8625 ms` 降至并发 v2 的 **`2.6348 ms`（28.53 TFLOPS，反超独占旧版 1.47×）**；Flint-125M（`B=8, T=2048`）反向由 `7.62 ms` 降至 **`4.43 ms`（29.06 TFLOPS）**。
+纯净独占 `sm_120a` 实测立竿见影：Flint-320M（`B=4, T=2048`）反向延迟从 v1 的 `3.8625 ms` 暴降至 **`1.3259 ms`（56.69 TFLOPS，提速 2.91×）**，前向由 `0.8603 ms` 降至 **`0.6630 ms`（45.35 TFLOPS，提速 1.30×）**；Flint-125M（`B=8, T=2048`）反向由 `7.62 ms` 暴降至 **`1.9835 ms`（64.96–65.03 TFLOPS，提速 3.84×）**。
 
 #### 分页 FlashDecoding（`flash_decoding_paged`）
-单 Token 自回归 Decode（`T_q = 1`）若仅按 `B × n_heads` 启动 Block（320M `B=1` 仅 14 个 Block），会让 92% 的 SM 闲置。`flash_decoding_paged` 沿序列长度维切分为 `num_splits = 16` 个并发块遍历设备端 `block_table`（`block_size = 16`），再通过 LogSumExp 归并各段结果，将 `T=2048` 解码注意力从 `0.2714 ms` 压至 **`0.0225 ms`（12.08×）**。
+单 Token 自回归 Decode（`T_q = 1`）若仅按 `B × n_heads` 启动 Block（320M `B=1` 仅 14 个 Block），会让 92% 的 SM 闲置。`flash_decoding_paged` 沿序列长度维切分为 `num_splits = 16` 个并发块遍历设备端 `block_table`（`block_size = 16`），再通过 LogSumExp 归并各段结果，将 `T=2048` 解码注意力从 `0.2717 ms` 压至 **`0.0225 ms`（12.09×）**。
 
 ### 3.3 融合在线分块交叉熵（`src/kernels/cross_entropy.cu`）
 
@@ -117,14 +117,14 @@ flowchart LR
 1. **第一遍（单遍在线 Softmax）**：流式读取 `Bf16Vec8`，在 FP32 中增量更新 `(max_val, sum_exp)`，Block 规约得到精确 $\text{LSE} = m + \log(\sum e^{z_j - m})$。
 2. **无竞态原地回写**：线程 0 在任何覆写发生**之前**读取 `row_logits[target]`，记录 `nll = LSE - z_target` 并广播有效梯度缩放因子 $s_i$（统一融合 `grad_scale`、`1 / valid_count` 与可选 DPO 逐 Token 权重 `token_grad_scales[row]`）。随后各线程仅覆写各自独占列，天然无数据竞争：
    $$\frac{\partial \mathcal{L}}{\partial z_j} = s_i \cdot \left(e^{z_j - \text{LSE}} - \mathbb{1}[j = y_i]\right)$$
-   当遇到 `target == -100`（`ignore_index`）时直接跳过第一遍并以 128-bit 零写回，以 **`1,559.6 GB/s`（提速 4.72×、0 MiB 临时显存）**原生支撑 SFT Assistant-only Mask 与批量 DPO。
+   当遇到 `target == -100`（`ignore_index`）时直接跳过第一遍并以 128-bit 零写回，以 **`1,565.6 GB/s`（提速 4.74×、0 MiB 临时显存）**原生支撑 SFT Assistant-only Mask 与批量 DPO。
 
 ### 3.4 可切换双后端 GEMM：手写 `cp.async` 双缓冲 WMMA vs cuBLASLt（`src/kernels/gemm.cu`）
 
 FlintLM 在接口层保留了运行时 `GemmBackend` 切换开关，使读者既能享受工业级算力，又能对照剖析手写 Tensor Core 流水线：
 
-- **`GemmBackend::CublasLt`（默认主力，`291.17 TFLOPS`）**：封装 `cublasLtMatmul` 并用哈希表缓存 `GemmCacheKey → cublasLtMatmulAlgo_t`，每个矩阵形状仅首次查询启发式算法。
-- **`GemmBackend::HandcraftedWmma`（教学对照，`196.04 TFLOPS` = cuBLASLt 的 67.3%，超朴素 SIMT 112.43×）**：
+- **`GemmBackend::CublasLt`（默认主力，`291.84 TFLOPS`）**：封装 `cublasLtMatmul` 并用哈希表缓存 `GemmCacheKey → cublasLtMatmulAlgo_t`，每个矩阵形状仅首次查询启发式算法。
+- **`GemmBackend::HandcraftedWmma`（教学对照，`196.11 TFLOPS` = cuBLASLt 的 67.2%，超朴素 SIMT 112.63×）**：
   - 分块规格 `WMMA_BM = 128`、`WMMA_BN = 128`、`WMMA_BK = 32`（8 Warps），共享内存步长加 `+8` 填充消除 Bank Conflict（`SMEM_A_STRIDE = 40`、`SMEM_B_STRIDE = 136`）。
   - 在 `sm_80+` 上内联 PTX `cp.async.cg.shared.global`（16 字节硬件异步拷贝）构建真**双缓冲软件流水线**：Warp 执行第 `k` 块 `wmma::mma_sync` 的同时，硬件 DMA 将第 `k+1` 块绕过寄存器直接异步预取进共享内存。
   - 针对行优先线性层权重（`Y = X @ W^T`）直接以 `wmma::col_major` 载入 Fragment，消除共享内存转置开销。
@@ -132,13 +132,13 @@ FlintLM 在接口层保留了运行时 `GemmBackend` 切换开关，使读者既
 ### 3.5 带宽压榨型量化 Decode GEMV（`src/kernels/gemv_decode.cu`）
 
 单 Token 自回归生成（`M = 1..8`）计算密度极低，完全受限于**显存带宽**。`gemv_decode.cu` 为每个输出行分配一个 Warp，沿 `K` 维执行 128-bit 合并访存：
-- **`gemv_bf16_vec8_kernel`**：每 Lane 读取 `8× BF16`（`uint4`）；在 L2-Hot 的 LMHead 上达到 `0.0107 ms`（**`5,506 GB/s`**），反超 cuBLASLt（`0.0123 ms`）。
+- **`gemv_bf16_vec8_kernel`**：每 Lane 读取 `8× BF16`（`uint4`）；在 L2-Hot 的 LMHead 上达到 `0.0106 ms`（**`5,523.5 GB/s`**），反超 cuBLASLt（`0.0123 ms`）。
 - **`gemv_int8_vec16_kernel`**：单条 `int4` 指令吞吐 `16× INT8` 权重，末尾按通道乘 `scales[row]` 反量化，在 `294 MiB` Cold-DRAM（远超 128 MiB L2）实测提速 **`1.32×`**。
-- **`gemv_w4a16_groupwise`**：每个 `uint32` 解包 `8× uint4` 并配合 Group-128 BF16 Scale 实时反量化，将 DRAM 读取量压缩约 3.5×，Cold-DRAM 64 层实测仅 **`0.1589 ms`（提速 `1.73×`）**。
+- **`gemv_w4a16_groupwise`**：每个 `uint32` 解包 `8× uint4` 并配合 Group-128 BF16 Scale 实时反量化，将 DRAM 读取量压缩约 3.5×，Cold-DRAM 64 层实测仅 **`0.1590 ms`（提速 `1.73×`）**。
 
 ### 3.6 零主机同步融合 AdamW（`src/kernels/adamw.cu`）
 
-`grad_norm_sq_accumulate` 用 `float4` 向量化累加全局 $\|\nabla \theta\|_2^2$ 至设备端标量 `d_norm_sq`；`adamw_step_fused` 在**GPU 内核内部**直接计算全局裁剪系数 $\min(1, g_{\max} / \sqrt{\text{norm\_sq}})$（全程零 `cudaMemcpy` 回主机），单遍更新 FP32 主权重、`m`、`v` 并舍入写回 BF16 计算权重，实测达到 **`1,592.3 GB/s`（约占 Blackwell GDDR7 理论峰值的 89%）**。
+`grad_norm_sq_accumulate` 用 `float4` 向量化累加全局 $\|\nabla \theta\|_2^2$ 至设备端标量 `d_norm_sq`；`adamw_step_fused` 在**GPU 内核内部**直接计算全局裁剪系数 $\min(1, g_{\max} / \sqrt{\text{norm\_sq}})$（全程零 `cudaMemcpy` 回主机），单遍更新 FP32 主权重、`m`、`v` 并舍入写回 BF16 计算权重，实测达到 **`1,595.2 GB/s`（约占 Blackwell GDDR7 理论峰值的 89%）**。
 
 ---
 
