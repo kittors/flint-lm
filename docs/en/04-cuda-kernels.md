@@ -193,4 +193,4 @@ make -j$(nproc) ARCH=sm_120a build/test_kernels build/bench_kernels
 
 ---
 
-**Navigation:** [← Chapter 03: Byte-Level 32K BPE Tokenizer](03-bpe-tokenizer.md) · *Chapters 05–07 (Pretraining, SFT/DPO Alignment & Quantized Inference Benchmarks) will link here as verified runs complete.*
+**Navigation:** [← Chapter 03: Byte-Level 32K BPE Tokenizer](03-bpe-tokenizer.md) · [Chapter 05: Pretraining Engine & Real Convergence →](05-pretraining.md)

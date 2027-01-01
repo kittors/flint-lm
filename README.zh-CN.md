@@ -42,9 +42,10 @@
 
 > **里程碑进展：**
 > - **M0（已验收）：** 多架构 C++20/CUDA 构建系统、四大二进制格式契约（`.fbin`/`.ftok`/`.flint`/`.fckpt`）与按 PID 精确 NVML 礼让守卫。
-> - **M1（已验收）：** 24 核纯 C++20 清洗/去重/13-gram 防污染流水线（`314 万 → 301 万` 篇）与 32K Byte-Level BPE（`72/72` 单测全过）。
+> - **M1（已验收）：** 24 核纯 C++20 清洗/去重/13-gram 防污染流水线（`314 万 → 301 万` 篇）与 32K Byte-Level BPE（含 320M SFT-HQ 共 `77/77` 单测全过）。
 > - **M2（已验收）：** 全套前反向手写 CUDA 算子库（`FlashAttention-2 v2`、原地分块交叉熵、W4A16/INT8 Decode GEMV、融合 AdamW）。
-> - **M3–M5（实训推进中）：** `Flint-125M` 与 `Flint-320M` 预训练、SFT/DPO 对齐、CUDA Graph 推理压测与同体量对手榜单评测。
+> - **M3–M4（已验收 — Flint-125M 全闭环）：** 预训练（`145.8K tok/s`, 显存死锁 `4,008 MiB`）→ `T=2048` 退火（`EN 87.41 / ZH 42.57 PPL`）→ SFT → DPO → W4A16 **`2,057.6 tok/s`** (`B=1`) / BF16 **`9,460.6 tok/s`** (`B=8`) / 纯 C++ SSE **`1,783.6 tok/s`** (`TTFT 4.02 ms`)。
+> - **M5（实训中 — Flint-320M 主力旗舰）：** 32 层深窄主力版已在 `kzhy` 稳定运行（`58.8K tok/s`, 较 v1 提速 `2.10×`, 有效 `112.7 TFLOPS` 6N / `150.2 TFLOPS` 8N, 进程总 VRAM 死锁 **`8,076 MiB`**），完跑后同步回填完整曲线与同体量榜单。
 
 ---
 
@@ -118,7 +119,7 @@
 | :--- | :---: | :--- |
 | **Flint-320M 清洗去重防污染漏斗** | `3,138,503 → 3,005,243 篇` (`95.75%`) | `16.14 GiB → 15,063.44 MiB` · 脱敏 `50,996` 处 PII · 拦截 `943` 篇评测集 13-gram 污染 |
 | **零拷贝 `.fbin` 打包语料分片** | **`3.943B` + `512.34M` tokens** | 另含 125M (`634.72M`)、`107,300` 条 SFT 对话、`28,691` 对 DPO 偏好与 6 套公开评测集 |
-| **32K BPE 训练（`600.12 MiB` 均衡集）** | **总耗时 `18.97s`**（`72/72` 单测全过） | 预分词 `8.08s` (`77.9 MB/s`) + `32,504` 次增量堆合并 `10.24s` |
+| **32K BPE 训练（`600.12 MiB` 均衡集）** | **总耗时 `18.97s`**（`77/77` 单测全过） | 预分词 `8.08s` (`77.9 MB/s`) + `32,504` 次增量堆合并 `10.24s` |
 | **跨语种压缩率与 24 核编码吞吐** | **英 `4.149` / 中 `4.188` / 代码 `2.960` B/tok** | 峰值 **`411.26 MB/s`**（英）、`389.39 MB/s`（代码）、`134.09 MB/s`（中），100% 字节无损 |
 
 ### 2. 手写 Blackwell 多架构 CUDA 算子（`RTX PRO 6000 sm_120a`, CUDA 13.2.51）
@@ -140,13 +141,29 @@
 | **Cold-DRAM 64 层 Decode GEMV (`294 MiB`)** | BF16 `0.2755 ms` | INT8 `0.2080 ms` / W4A16 **`0.1589 ms`** | **1.32× / 1.73×** | BF16 `1,120.7 GB/s` · FlashDecoding 16-split **12.08×** |
 | **融合 AdamW (`16M 参数`)** | — | Fused Vec4 **`0.3161 ms`** | — | **`1,592.3 GB/s`**（~89% GDDR7 峰值带宽） |
 
-### 3. 预训练、对齐、推理吞吐与同体量对手榜单 *（随 M3–M5 实训完成回填）*
+### 3. 预训练、对齐、推理吞吐与同体量对手榜单
 
-| 模型 | 参数量 | 推理精度 | 验证集 PPL (EN / ZH) | HellaSwag | PIQA | ARC-E | JSON 合法率 | Decode tok/s | 实测峰值显存 |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Flint-125M** | `122.71M` | BF16 / INT8 / W4A16 | *M3 实训中* | *待回填* | *待回填* | *待回填* | *待回填* | *待 M4* | *≤ 14 GiB* |
-| **Flint-320M** | `319.35M` | BF16 / INT8 / W4A16 | *待 M5* | *待回填* | *待回填* | *待回填* | *待回填* | *待 M5* | *≤ 14 GiB* |
-| *同体量基线（GPT-2M / SmolLM2-360M / Gemma-3-270M）* | *270M–360M* | *同机同口径实测* | *待 M5* | *待回填* | *待回填* | *待回填* | *待回填* | *待 M5* | — |
+<p align="center">
+  <img src="docs/assets/pretrain_curves.svg" alt="Figure 6: Flint-125M 真实预训练与 T=2048 退火收敛曲线" width="100%"/>
+  <br/>
+  <sub><em>Figure 6：Flint-125M 真实 TSV 预训练与 T=2048 退火收敛轨迹、step 400 无缝热切 FlashAttention-2 v2（+26.5%）以及死锁 4,008 MiB 静态显存。</em></sub>
+</p>
+
+<p align="center">
+  <img src="docs/assets/inference_and_benchmarks.svg" alt="Figure 8: Flint-125M 量化推理吞吐、CUDA Graph 扩展曲线与评测汇总" width="100%"/>
+  <br/>
+  <sub><em>Figure 8：BF16/INT8/W4A16 CUDA Graph 解码吞吐扩展（B=1 高达 2,057.6 tok/s、B=8 高达 9,460.6 tok/s）、纯 C++ epoll HTTP SSE 延迟与下游评测总览。</em></sub>
+</p>
+
+| 模型 / 阶段 | 训练量 | 2K 留出 PPL (`EN / ZH`) | `WT2` PPL (`262K`) | HellaSwag | PIQA | ARC-E | C-Eval | JSON 合法 | 解码吞吐 (`B=1 / B=8`) | 实测峰值显存 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Flint-125M Base (退火)** | `0.34B` | **`87.41 / 42.57`** | **66.59** | `32.80%` | **`60.00%`** | `33.20%` | `26.02%` | `0%` | BF16 **`1,566 / 9,461`** | `4,008 MiB` *（预训练）* |
+| **Flint-125M + SFT** | `+19.1M` | — | `81.52` | `33.20%` | `58.60%` | **`37.80%`** | `27.55%` | **`20%`** | INT8 **`1,548 / 6,218`** | `3,432 MiB` *（SFT）* |
+| **Flint-125M + DPO** | `+28.7K 对` | — | `85.24` | **`33.80%`** | `59.00%` | `37.00%` | **`28.06%`** | `0%` | W4A16 **`2,058 / 6,761`** | **`932 MiB`** *（W4A16 推理）* |
+| **Flint-320M 主力旗舰** | *Loop 2 实训中* | *待 M5 回填* | *待回填* | *待回填* | *待回填* | *待回填* | *待回填* | *待回填* | *实训 `58.8K tok/s`* | **`8,076 MiB`** *（实测）* |
+| *GPT-2 Small (124M, 公开参考)* | *~40B* | — | *~29–37* | *31.1%* | *62.9%* | *43.8%* | — | — | — | — |
+
+> **纯 C++20 `epoll` OpenAI HTTP/SSE 实测（`flint serve`, Flint-125M W4A16）：** 暖态端到端 **TTFT = `4.02 ms`**、**解码 = `1,783.6 tok/s`**，进程总显存仅 `932 MiB`（静态池 `307.2 MiB` 含 128 MiB Paged KV）；同卡 `vLLM Qwen3.5-0.8B`（参数量 6.4×）实测为 `23.51 ms` TTFT / `576.0 tok/s`。完整 SFT/DPO 曲线（Fig. 7）与未经润色的三阶段真实生成对照详见 [第 06 章](docs/zh-CN/06-sft-and-dpo.md)。
 
 ---
 
@@ -187,9 +204,9 @@ make CPU_ONLY=1   -j$(nproc)   # 纯 C++20 CPU 构建（数据清洗 / 分词 / 
 | `flint data` | M1：24 核纯 C++20 Parquet/JSONL 清洗、去重与 13-gram 防污染 | ✅ 已就绪 |
 | `flint tokenizer` | M1：Byte-Level 32K BPE 训练（`.ftok`）与 `.fbin` 分片打包 | ✅ 已就绪 |
 | `make tests && make benchmarks` *（构建）* | M2：编译 `test_data_tok`、`test_kernels` (97/97)、`test_engine` 与 `bench_kernels` | ✅ 已就绪 |
-| `flint train` / `flint sft` / `flint dpo` | M3/M5：BF16 预训练、高质量退火、ChatML SFT 与 DPO 对齐 | 🚧 实训中 |
-| `flint quantize` / `flint serve` / `flint chat` | M4：BF16/INT8/W4A16 量化导出、CUDA Graph SSE 服务与终端对话 | ✅ 已构建 · 待压测 |
-| `flint eval` / `flint bench` | M4/M5：PPL、HellaSwag、PIQA、ARC-E、JSON 与同体量基准评测 | ✅ 已构建 · 待实测 |
+| `flint train` / `flint sft` / `flint dpo` | M3/M5：BF16 预训练、高质量退火、ChatML SFT 与 DPO 对齐 | ✅ 已就绪（125M 已验收 · 320M 实训中） |
+| `flint quantize` / `flint serve` / `flint chat` | M4：BF16/INT8/W4A16 量化导出、CUDA Graph SSE 服务与终端对话 | ✅ 已就绪（125M 已验收） |
+| `flint eval` / `flint bench` | M4/M5：PPL、HellaSwag、PIQA、ARC-E、JSON 与同体量基准评测 | ✅ 已就绪（125M 已验收） |
 
 </details>
 
@@ -232,9 +249,9 @@ flint-lm/
 | **02** | **24 核纯 C++20 数据清洗、去重与语料配比** | [02-data-pipeline.md](docs/zh-CN/02-data-pipeline.md) | [02-data-pipeline.md](docs/en/02-data-pipeline.md) | Fig. 4 | ✅ 已完成 |
 | **03** | **从零纯 C++20 实现 Byte-Level 32K BPE 分词器** | [03-bpe-tokenizer.md](docs/zh-CN/03-bpe-tokenizer.md) | [03-bpe-tokenizer.md](docs/en/03-bpe-tokenizer.md) | Fig. 4 | ✅ 已完成 |
 | **04** | **面向 Blackwell 与多代架构的高性能手写 CUDA 算子** | [04-cuda-kernels.md](docs/zh-CN/04-cuda-kernels.md) | [04-cuda-kernels.md](docs/en/04-cuda-kernels.md) | Fig. 5 | ✅ 已完成 |
-| **05** | **预训练引擎：混合精度、激活重计算与收敛实录** | `docs/zh-CN/05-pretraining.md` | `docs/en/05-pretraining.md` | Fig. 6 | 🚧 实训中 |
-| **06** | **后训练对齐：ChatML 多轮 SFT 与 DPO 偏好优化** | `docs/zh-CN/06-sft-and-dpo.md` | `docs/en/06-sft-and-dpo.md` | Fig. 7 | ⏳ 待回填 |
-| **07** | **量化、CUDA Graph 极速推理服务与同体量评测** | `docs/zh-CN/07-inference-and-benchmarks.md` | `docs/en/07-inference-and-benchmarks.md` | Fig. 8 | ⏳ 待回填 |
+| **05** | **预训练引擎：混合精度、激活重计算与收敛实录** | [05-pretraining.md](docs/zh-CN/05-pretraining.md) | [05-pretraining.md](docs/en/05-pretraining.md) | Fig. 6 | ✅ 已完成 *（125M 验收 · 320M 实训中）* |
+| **06** | **后训练对齐：ChatML 多轮 SFT 与 DPO 偏好优化** | [06-sft-and-dpo.md](docs/zh-CN/06-sft-and-dpo.md) | [06-sft-and-dpo.md](docs/en/06-sft-and-dpo.md) | Fig. 7 | ✅ 已完成 *（125M 验收）* |
+| **07** | **量化、CUDA Graph 极速推理服务与同体量评测** | [07-inference-and-benchmarks.md](docs/zh-CN/07-inference-and-benchmarks.md) | [07-inference-and-benchmarks.md](docs/en/07-inference-and-benchmarks.md) | Fig. 8 | ✅ 已完成 *（125M 验收 · 320M 待回填）* |
 
 ---
 

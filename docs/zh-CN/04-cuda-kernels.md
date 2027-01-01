@@ -193,4 +193,4 @@ make -j$(nproc) ARCH=sm_120a build/test_kernels build/bench_kernels
 
 ---
 
-**章节导航**：[← 第 03 章：Byte-Level 32K BPE 分词器](03-bpe-tokenizer.md) · *第 05–07 章（预训练、SFT/DPO 对齐与量化推理基准）将在对应阶段实跑日志核验后陆续上线并建立互链。*
+**章节导航**：[← 第 03 章：Byte-Level 32K BPE 分词器](03-bpe-tokenizer.md) · [第 05 章：预训练引擎、混合精度与收敛实录 →](05-pretraining.md)
