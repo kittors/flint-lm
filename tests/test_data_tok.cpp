@@ -333,6 +333,65 @@ void test_sft_dpo_standardizers(const std::string& tmpdir) {
     CHECK(hstats.kept_instructie_zh == 1, "SFT-HQ must convert grounded InstructIE triple into flat JSON");
     CHECK(hstats.kept_firefly_zh == 1 && hstats.kept_firefly_json == 1, "SFT-HQ must keep Summary + Sentiment JSON and drop Couplet");
     CHECK(hstats.total_json_strict == 3 && hstats.total_kept == 4, "SFT-HQ total and strict JSON counts must match");
+
+    // Test Phase 2 SFT-v2 builder: bans nested/pseudo JSON & BIO lists, strips <think>, accepts code + distilled
+    const std::string coig_in = tmpdir + "/coig_v2.jsonl";
+    {
+        std::ofstream ofs(coig_in, std::ios::binary);
+        // Valid clean Chinese explanation
+        ofs << R"({"instruction":"简要说明什么是哈希表。","input":"","output":"哈希表通过哈希函数将键映射到数组槽位，实现平均常数时间复杂度的查找与插入。"})" << "\n";
+        // Valid short math/code numeric list -> must be kept!
+        ofs << R"({"instruction":"请写出斐波那契数列前十项的列表形式。","input":"","output":"[0, 1, 1, 2, 3, 5, 8, 13, 21, 34]"})" << "\n";
+        // Pseudo-JSON / malformed brace from NLP tagging -> must be rejected!
+        ofs << R"({"instruction":"判断事件类型","input":"","output":"{\"EVENT_TYPE\":亏损}"})" << "\n";
+        // Array-of-objects / BIO list -> must be rejected!
+        ofs << R"({"instruction":"抽取出实体列表","input":"","output":"[{\"text\": \"日本\", \"label\": \"GPE\"}]"})" << "\n";
+        // Double-nested JSON object array [[{...}]] -> must be rejected!
+        ofs << R"({"instruction":"抽取嵌套实体","input":"","output":"[[{\"type\": \"组织机构\", \"span\": \"中文期刊阅览室\", \"offset\": [27, 34]}]]"})" << "\n";
+        // Integer-encoded BIO tag array -> must be rejected!
+        ofs << R"({"instruction":"输出整数序列标注","input":"","output":"[0, 0, 0, 0, 0, 0, 5, 6, 6, 0, 0, 0, 0, 0]"})" << "\n";
+        // Space-delimited BIO sequence labeling -> must be rejected!
+        ofs << R"({"instruction":"给句子做命名实体序列标注","input":"","output":"O O O O B-PER.NOM I-PER.NOM O O B-ORG E-ORG O O"})" << "\n";
+    }
+    const std::string code_in = tmpdir + "/code_alpaca.json";
+    {
+        std::ofstream ofs(code_in, std::ios::binary);
+        ofs << R"([{"instruction":"Write iterative Fibonacci in Python.","input":"","output":"def fib(n):\n    a, b = 0, 1\n    for _ in range(n):\n        a, b = b, a + b\n    return a"}])";
+    }
+    const std::string dist_in = tmpdir + "/distill_sft.jsonl";
+    {
+        std::ofstream ofs(dist_in, std::ios::binary);
+        // Valid flat JSON with <think> block stripped
+        ofs << R"({"id":"d1","task":"json_extract","prompt":"Extract name and city.","response":"<think>reasoning</think>{\"name\": \"Li\", \"city\": \"Shenzhen\"}"})" << "\n";
+        // Invalid nested array JSON -> must be rejected!
+        ofs << R"({"id":"d2","task":"json_extract","prompt":"Extract list.","response":"{\"items\": [{\"name\": \"London\"}]}"})" << "\n";
+        // Non-JSON boundary emitting accidental JSON -> must be rejected!
+        ofs << R"({"id":"d3","task":"non_json_boundary","prompt":"Summarize in prose.","response":"{\"bad\": \"json\"}"})" << "\n";
+        // Valid non-JSON boundary prose
+        ofs << R"({"id":"d4","task":"non_json_boundary","prompt":"Summarize attention in plain prose.","response":"Attention lets each token dynamically weight all previous tokens according to query-key similarity."})" << "\n";
+    }
+    flint::SftV2Config v2cfg;
+    v2cfg.coig_paths          = {coig_in};
+    v2cfg.code_alpaca_paths   = {code_in};
+    v2cfg.instructie_zh_paths = {ie_zh_in};
+    v2cfg.distilled_sft_paths = {dist_in};
+    v2cfg.distilled_repeat    = 1;
+    flint::SftV2Stats v2stats{};
+    const std::string v2_out = tmpdir + "/sft_v2.jsonl";
+    CHECK(flint::prepare_sft_v2_dataset(v2cfg, v2_out, &v2stats).ok(), "SFT-v2 builder should succeed");
+    CHECK(v2stats.kept_coig_zh == 2 && v2stats.kept_code_sft == 1 && v2stats.kept_instructie_zh == 1, "SFT-v2 must keep clean COIG (incl. short math list), code & flat IE JSON");
+    CHECK(v2stats.kept_distilled == 2 && v2stats.dropped_nested_json == 7, "SFT-v2 must strip <think> and reject pseudo/nested/double-array/int-BIO/space-BIO/boundary JSON");
+    CHECK(v2stats.total_json_strict == 2 && v2stats.total_kept == 6, "SFT-v2 total & flat JSON counts must match");
+
+    // Test distill_jsonl_to_fdoc
+    const std::string dist_tb = tmpdir + "/distill_tb.jsonl";
+    {
+        std::ofstream ofs(dist_tb, std::ios::binary);
+        ofs << R"({"id":"t1","response":"<think>plan</think>Rotary Position Embedding (RoPE) encodes relative token distances directly inside attention dot products by rotating query and key sub-vectors in two-dimensional planes, preserving length generalization cleanly."})" << "\n";
+    }
+    flint::u64 tb_docs = 0, tb_bytes = 0;
+    CHECK(flint::distill_jsonl_to_fdoc({dist_tb}, tmpdir + "/tb.fdoc", &tb_docs, &tb_bytes, 3).ok(), "distill_jsonl_to_fdoc should succeed");
+    CHECK(tb_docs == 3 && tb_bytes > 360, "distill_jsonl_to_fdoc should strip think tags and upsample 3x cleanly");
 }
 
 } // namespace

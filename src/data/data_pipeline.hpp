@@ -237,6 +237,83 @@ Status prepare_sft_hq_dataset(const SftHqConfig& cfg,
                               const std::string& output_jsonl,
                               SftHqStats* stats_out = nullptr);
 
+// Phase 2 Balanced SFT-v2 Builder:
+// - Strictly caps flat-KV JSON extraction at ~10-12% (bans nested array-of-objects JSON that caused loops)
+// - Boosts Chinese QA, faithful summarization/rewriting, concise EN explanations, and clean Python/C++ code
+// - Supports optional Qwen4 distilled JSONL fusion with upsampling
+struct SftV2Config {
+    std::vector<std::string> coig_paths;
+    std::vector<std::string> firefly_paths;
+    std::vector<std::string> code_alpaca_paths;    // JSON array: {"instruction","input","output"}
+    std::vector<std::string> python_code_parquets; // Parquet: instruction, input, output
+    std::vector<std::string> instructie_zh_paths;
+    std::vector<std::string> instructie_en_paths;
+    std::vector<std::string> slimorca_paths;
+    std::vector<std::string> distilled_sft_paths;  // Optional Qwen4 distilled JSONL
+    std::vector<std::string> eval_decontam_paths;  // Optional eval dirs for 13-gram check
+    u64 max_coig              = 28000;
+    u64 max_firefly_zh        = 20000;
+    u64 max_firefly_json_sent = 2000;
+    u64 max_code_sft          = 11000;
+    u64 max_instructie_zh     = 4200;
+    u64 max_instructie_en     = 3300;
+    u64 max_slimorca          = 17000;
+    u32 distilled_repeat      = 2;     // Upsample high-value teacher samples cleanly
+    u64 max_record_bytes      = 3200;  // Strictly fits T=1024/2048 so <|im_end|> is never truncated
+    u64 seed                  = 42;
+};
+
+struct SftV2Stats {
+    u64 kept_coig_zh          = 0;
+    u64 kept_firefly_zh       = 0;
+    u64 kept_code_sft         = 0;
+    u64 kept_slimorca_en      = 0;
+    u64 kept_firefly_json     = 0;
+    u64 kept_instructie_zh    = 0;
+    u64 kept_instructie_en    = 0;
+    u64 kept_distilled        = 0;
+    u64 dropped_quality       = 0;
+    u64 dropped_nested_json   = 0;
+    u64 dropped_dedup         = 0;
+    u64 total_kept            = 0;
+    u64 total_json_strict     = 0;
+    u64 total_turns           = 0;
+    u64 total_bytes           = 0;
+};
+
+Status prepare_sft_v2_dataset(const SftV2Config& cfg,
+                              const std::string& output_jsonl,
+                              SftV2Stats* stats_out = nullptr);
+
+// Convert Qwen4 distilled textbook responses JSONL ({"prompt","response"} or {"text"})
+// into a clean NUL-delimited .fdoc corpus ready to mix into anneal_distilled.fbin.
+// repeat (1..8) allows controlled multi-epoch upsampling (e.g., 4x for annealing textbooks).
+Status distill_jsonl_to_fdoc(const std::vector<std::string>& input_jsonls,
+                             const std::string& output_fdoc,
+                             u64* kept_docs_out = nullptr,
+                             u64* kept_bytes_out = nullptr,
+                             u32 repeat = 1);
+
+// Generate deterministic, diverse, zero-leakage prompt seeds from cleaned open corpora
+// for off-peak Qwen4-35B textbook & golden SFT distillation.
+struct DistillPromptGenConfig {
+    std::string zh_wiki_fdoc;
+    std::string en_wiki_fdoc;
+    std::string zh_edu_fdoc;
+    std::string en_edu_fdoc;
+    std::string instructie_zh_path;
+    std::string instructie_en_path;
+    u64 num_textbook_prompts = 6000;
+    u64 num_sft_prompts      = 6000;
+    u64 seed                 = 42;
+};
+
+Status generate_distill_prompt_seeds(const DistillPromptGenConfig& cfg,
+                                     const std::string& out_textbook_jsonl,
+                                     const std::string& out_sft_jsonl,
+                                     u64* textbook_count_out = nullptr,
+                                     u64* sft_count_out = nullptr);
+
 // Convert raw WikiText-2 zip, PIQA zip, HellaSwag parquet, ARC-Easy/Challenge parquet,
 // and C-Eval parquets into clean pure-text/JSONL benchmark files in out_dir.
 Status prepare_eval_suite(const std::string& raw_eval_dir,

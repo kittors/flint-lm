@@ -28,6 +28,13 @@ void print_data_usage() {
         "  prepare-sft-hq  --output <sft_320m_hq.jsonl> [--coig <p>] [--firefly <p>]\n"
         "                  [--hermes-json <p>] [--json-training <p>] [--instructie-zh <p>]\n"
         "                  [--instructie-en <p>] [--slimorca <p>] [--seed 42]\n"
+        "  prepare-sft-v2  --output <sft_v2.jsonl> [--coig <p>] [--firefly <p>] [--code-alpaca <p>]\n"
+        "                  [--python-code-pq <p>] [--instructie-zh <p>] [--instructie-en <p>]\n"
+        "                  [--slimorca <p>] [--distilled <p>] [--distilled-repeat 2] [--seed 42]\n"
+        "  distill-to-fdoc --input <distill.jsonl>... --output <distill.fdoc> [--repeat 1]\n"
+        "  gen-distill-seeds --zh-wiki <fdoc> --en-wiki <fdoc> --zh-edu <fdoc> --en-edu <fdoc>\n"
+        "                  --instructie-zh <json> --instructie-en <json>\n"
+        "                  --out-textbook <tb.jsonl> --out-sft <sft.jsonl>\n"
         "  prepare-dpo     --input <path>... --output <dpo.jsonl> [--max-records 0] [--seed 42]\n"
         "  prepare-dpo-balanced --zh <p>... --en <p>... --output <dpo.jsonl> [--max-per-lang 0] [--seed 42]\n"
         "  prepare-eval    --raw-dir <eval/raw> --out-dir <eval/clean>\n"
@@ -428,6 +435,116 @@ int cmd_data_prepare_dpo_balanced(int argc, char** argv) {
     return 0;
 }
 
+int cmd_data_prepare_sft_v2(int argc, char** argv) {
+    SftV2Config cfg;
+    std::string output;
+    for (int i = 0; i < argc; ++i) {
+        const std::string a = argv[i];
+        if ((a == "--output" || a == "-o") && i + 1 < argc) output = argv[++i];
+        else if (a == "--coig" && i + 1 < argc) cfg.coig_paths.emplace_back(argv[++i]);
+        else if (a == "--firefly" && i + 1 < argc) cfg.firefly_paths.emplace_back(argv[++i]);
+        else if (a == "--code-alpaca" && i + 1 < argc) cfg.code_alpaca_paths.emplace_back(argv[++i]);
+        else if (a == "--python-code-pq" && i + 1 < argc) cfg.python_code_parquets.emplace_back(argv[++i]);
+        else if (a == "--instructie-zh" && i + 1 < argc) cfg.instructie_zh_paths.emplace_back(argv[++i]);
+        else if (a == "--instructie-en" && i + 1 < argc) cfg.instructie_en_paths.emplace_back(argv[++i]);
+        else if (a == "--slimorca" && i + 1 < argc) cfg.slimorca_paths.emplace_back(argv[++i]);
+        else if (a == "--distilled" && i + 1 < argc) cfg.distilled_sft_paths.emplace_back(argv[++i]);
+        else if (a == "--distilled-repeat" && i + 1 < argc) cfg.distilled_repeat = static_cast<u32>(std::strtoul(argv[++i], nullptr, 10));
+        else if (a == "--max-coig" && i + 1 < argc) cfg.max_coig = std::strtoull(argv[++i], nullptr, 10);
+        else if (a == "--max-firefly-zh" && i + 1 < argc) cfg.max_firefly_zh = std::strtoull(argv[++i], nullptr, 10);
+        else if (a == "--max-firefly-json" && i + 1 < argc) cfg.max_firefly_json_sent = std::strtoull(argv[++i], nullptr, 10);
+        else if (a == "--max-code" && i + 1 < argc) cfg.max_code_sft = std::strtoull(argv[++i], nullptr, 10);
+        else if (a == "--max-instructie-zh" && i + 1 < argc) cfg.max_instructie_zh = std::strtoull(argv[++i], nullptr, 10);
+        else if (a == "--max-instructie-en" && i + 1 < argc) cfg.max_instructie_en = std::strtoull(argv[++i], nullptr, 10);
+        else if (a == "--max-slimorca" && i + 1 < argc) cfg.max_slimorca = std::strtoull(argv[++i], nullptr, 10);
+        else if (a == "--max-record-bytes" && i + 1 < argc) cfg.max_record_bytes = std::strtoull(argv[++i], nullptr, 10);
+        else if (a == "--seed" && i + 1 < argc) cfg.seed = std::strtoull(argv[++i], nullptr, 10);
+        else { std::fprintf(stderr, "[data prepare-sft-v2] Unknown arg: %s\n", a.c_str()); return 1; }
+    }
+    if (output.empty()) { print_data_usage(); return 1; }
+
+    SftV2Stats stats{};
+    Status st = prepare_sft_v2_dataset(cfg, output, &stats);
+    if (!st.ok()) { std::fprintf(stderr, "[ERROR] %s\n", st.message.c_str()); return 1; }
+    const f64 json_pct = stats.total_kept > 0
+        ? (100.0 * static_cast<f64>(stats.total_json_strict) / static_cast<f64>(stats.total_kept))
+        : 0.0;
+    std::printf(
+        "[OK] SFT-v2 balanced dataset -> %s\n"
+        "  total_kept     : %llu records (%llu turns, %.2f MiB)\n"
+        "  strict_flat_js : %llu (%.1f%%, 100%% flat-KV RFC-8259 verified)\n"
+        "  breakdown      : coig_zh=%llu firefly_zh=%llu code=%llu slimorca_en=%llu "
+        "firefly_js=%llu ie_zh_js=%llu ie_en_js=%llu distilled=%llu\n"
+        "  filtered_out   : quality=%llu nested_or_bad_json=%llu dedup=%llu\n",
+        output.c_str(),
+        static_cast<unsigned long long>(stats.total_kept),
+        static_cast<unsigned long long>(stats.total_turns),
+        static_cast<double>(stats.total_bytes) / static_cast<double>(MiB),
+        static_cast<unsigned long long>(stats.total_json_strict), json_pct,
+        static_cast<unsigned long long>(stats.kept_coig_zh),
+        static_cast<unsigned long long>(stats.kept_firefly_zh),
+        static_cast<unsigned long long>(stats.kept_code_sft),
+        static_cast<unsigned long long>(stats.kept_slimorca_en),
+        static_cast<unsigned long long>(stats.kept_firefly_json),
+        static_cast<unsigned long long>(stats.kept_instructie_zh),
+        static_cast<unsigned long long>(stats.kept_instructie_en),
+        static_cast<unsigned long long>(stats.kept_distilled),
+        static_cast<unsigned long long>(stats.dropped_quality),
+        static_cast<unsigned long long>(stats.dropped_nested_json),
+        static_cast<unsigned long long>(stats.dropped_dedup));
+    return 0;
+}
+
+int cmd_data_distill_to_fdoc(int argc, char** argv) {
+    std::vector<std::string> inputs;
+    std::string output;
+    u32 repeat = 1;
+    for (int i = 0; i < argc; ++i) {
+        const std::string a = argv[i];
+        if ((a == "--input" || a == "-i") && i + 1 < argc) inputs.emplace_back(argv[++i]);
+        else if ((a == "--output" || a == "-o") && i + 1 < argc) output = argv[++i];
+        else if (a == "--repeat" && i + 1 < argc) repeat = static_cast<u32>(std::strtoul(argv[++i], nullptr, 10));
+        else { std::fprintf(stderr, "[data distill-to-fdoc] Unknown arg: %s\n", a.c_str()); return 1; }
+    }
+    if (inputs.empty() || output.empty()) { print_data_usage(); return 1; }
+    u64 docs = 0, bytes = 0;
+    Status st = distill_jsonl_to_fdoc(inputs, output, &docs, &bytes, repeat);
+    if (!st.ok()) { std::fprintf(stderr, "[ERROR] %s\n", st.message.c_str()); return 1; }
+    std::printf("[OK] Distilled JSONL -> %s | docs=%llu (repeat=%u) bytes=%llu (%.2f MiB)\n",
+                output.c_str(), static_cast<unsigned long long>(docs), repeat,
+                static_cast<unsigned long long>(bytes),
+                static_cast<double>(bytes) / static_cast<double>(MiB));
+    return 0;
+}
+
+int cmd_data_gen_distill_seeds(int argc, char** argv) {
+    DistillPromptGenConfig cfg;
+    std::string out_tb, out_sft;
+    for (int i = 0; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--zh-wiki" && i + 1 < argc) cfg.zh_wiki_fdoc = argv[++i];
+        else if (a == "--en-wiki" && i + 1 < argc) cfg.en_wiki_fdoc = argv[++i];
+        else if (a == "--zh-edu" && i + 1 < argc) cfg.zh_edu_fdoc = argv[++i];
+        else if (a == "--en-edu" && i + 1 < argc) cfg.en_edu_fdoc = argv[++i];
+        else if (a == "--instructie-zh" && i + 1 < argc) cfg.instructie_zh_path = argv[++i];
+        else if (a == "--instructie-en" && i + 1 < argc) cfg.instructie_en_path = argv[++i];
+        else if (a == "--num-textbook" && i + 1 < argc) cfg.num_textbook_prompts = std::strtoull(argv[++i], nullptr, 10);
+        else if (a == "--num-sft" && i + 1 < argc) cfg.num_sft_prompts = std::strtoull(argv[++i], nullptr, 10);
+        else if (a == "--out-textbook" && i + 1 < argc) out_tb = argv[++i];
+        else if (a == "--out-sft" && i + 1 < argc) out_sft = argv[++i];
+        else if (a == "--seed" && i + 1 < argc) cfg.seed = std::strtoull(argv[++i], nullptr, 10);
+        else { std::fprintf(stderr, "[data gen-distill-seeds] Unknown arg: %s\n", a.c_str()); return 1; }
+    }
+    if (out_tb.empty() || out_sft.empty()) { print_data_usage(); return 1; }
+    u64 tb = 0, sft = 0;
+    Status st = generate_distill_prompt_seeds(cfg, out_tb, out_sft, &tb, &sft);
+    if (!st.ok()) { std::fprintf(stderr, "[ERROR] %s\n", st.message.c_str()); return 1; }
+    std::printf("[OK] Generated distill prompt seeds | textbook=%llu -> %s | sft=%llu -> %s\n",
+                static_cast<unsigned long long>(tb), out_tb.c_str(),
+                static_cast<unsigned long long>(sft), out_sft.c_str());
+    return 0;
+}
+
 } // namespace
 
 int cmd_data(int argc, char** argv) {
@@ -441,6 +558,9 @@ int cmd_data(int argc, char** argv) {
     if (sub == "mix")                  return cmd_data_mix(argc - 1, argv + 1);
     if (sub == "prepare-sft")          return cmd_data_prepare_sft(argc - 1, argv + 1);
     if (sub == "prepare-sft-hq")       return cmd_data_prepare_sft_hq(argc - 1, argv + 1);
+    if (sub == "prepare-sft-v2")       return cmd_data_prepare_sft_v2(argc - 1, argv + 1);
+    if (sub == "distill-to-fdoc")      return cmd_data_distill_to_fdoc(argc - 1, argv + 1);
+    if (sub == "gen-distill-seeds")    return cmd_data_gen_distill_seeds(argc - 1, argv + 1);
     if (sub == "prepare-dpo")          return cmd_data_prepare_dpo(argc - 1, argv + 1);
     if (sub == "prepare-dpo-balanced") return cmd_data_prepare_dpo_balanced(argc - 1, argv + 1);
     if (sub == "prepare-eval")         return cmd_data_prepare_eval(argc - 1, argv + 1);

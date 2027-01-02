@@ -1380,4 +1380,863 @@ Status prepare_dpo_balanced_dataset(const std::vector<std::string>& zh_paths,
     return Status::Ok();
 }
 
+// ============================================================================
+// 7. Phase 2 Balanced SFT-v2 Builder + Distill Seed Generator & fdoc Merger
+//    Fixes Phase 1 JSON-overfitting by capping strictly flat-KV JSON at ~10-12%,
+//    banning nested array-of-objects JSON, adding CodeAlpaca/PythonCode18K,
+//    and supporting clean fusion of Qwen4-35B distilled samples.
+// ============================================================================
+namespace {
+
+// Strict FLAT key-value JSON Object validator (bans arrays & nested objects that trigger small-LLM loops)
+bool normalize_strict_flat_json_object(const std::string& raw, std::string& clean_out) {
+    std::string cand;
+    if (!normalize_strict_json_object(raw, cand)) return false;
+    JsonValue parsed;
+    if (!parse_json(cand, parsed).ok() || !parsed.is_object()) return false;
+    if (parsed.obj_val.empty() || parsed.obj_val.size() > 6) return false;
+    for (const auto& kv : parsed.obj_val) {
+        if (kv.first.empty() || kv.first.size() > 48) return false;
+        const JsonValue& v = kv.second;
+        if (v.is_array() || v.is_object()) return false; // Ban nested arrays/objects!
+        if (v.is_string() && (v.str_val.empty() || v.str_val.size() > 160)) return false;
+    }
+    clean_out = std::move(cand);
+    return true;
+}
+
+// Strip optional <think>...</think> reasoning tags (defense-in-depth for distilled outputs)
+std::string strip_think_blocks(const std::string& raw) {
+    std::string s = raw;
+    while (true) {
+        const size_t open = s.find("<think>");
+        if (open == std::string::npos) break;
+        const size_t close = s.find("</think>", open + 7);
+        if (close == std::string::npos) {
+            s.erase(open);
+            break;
+        }
+        s.erase(open, (close + 8) - open);
+    }
+    return trim_copy(s);
+}
+
+bool contains_nested_json_loop_artifact(const std::string& s) {
+    if (s.find("[{\"name\":") != std::string::npos) return true;
+    if (s.find("[ {\"name\":") != std::string::npos) return true;
+    if (s.find("\": [\n") != std::string::npos && s.find("\"country\"") != std::string::npos) return true;
+    const std::string t = trim_copy(s);
+    if (t.empty()) return false;
+    // Reject unverified/pseudo/nested JSON objects & array-of-objects/nested-arrays/BIO lists inside non-JSON pools
+    if (t.front() == '{') return true;
+    if (t.front() == '[') {
+        size_t i = 1;
+        while (i < t.size() && (t[i] == ' ' || t[i] == '\t' || t[i] == '\n' || t[i] == '\r')) ++i;
+        if (i < t.size() && (t[i] == '{' || t[i] == '[' || t[i] == '"' || t[i] == '\'')) return true;
+        // Reject integer-encoded BIO tag arrays like [0, 0, 0, ..., 5, 6, 6, 0, ...] while keeping short math/code lists
+        if (t.back() == ']' && t.size() >= 20) {
+            if (t.find("0, 0, 0") != std::string::npos || t.find("0,0,0") != std::string::npos) return true;
+            bool pure_int_list = true;
+            size_t total_items = 0, zero_items = 0;
+            size_t p = 1;
+            const size_t end = t.size() - 1;
+            while (p < end) {
+                while (p < end && (t[p] == ' ' || t[p] == '\t' || t[p] == '\n' || t[p] == '\r')) ++p;
+                if (p >= end) break;
+                const size_t st = p;
+                if (t[p] == '-') ++p;
+                size_t digits = 0;
+                while (p < end && t[p] >= '0' && t[p] <= '9') { ++p; ++digits; }
+                while (p < end && (t[p] == ' ' || t[p] == '\t' || t[p] == '\n' || t[p] == '\r')) ++p;
+                if (digits == 0 || (p < end && t[p] != ',')) { pure_int_list = false; break; }
+                ++total_items;
+                if (digits == 1 && t[st] == '0') ++zero_items;
+                if (p < end && t[p] == ',') ++p;
+            }
+            if (pure_int_list && total_items >= 10 && zero_items * 2 >= total_items) return true;
+        }
+    }
+    // Reject space-delimited BIO/BMES sequence-labeling outputs (e.g. "O O O B-PER I-PER O O")
+    {
+        size_t total_toks = 0, bio_toks = 0;
+        size_t p = 0;
+        while (p < t.size()) {
+            while (p < t.size() && (t[p] == ' ' || t[p] == '\t' || t[p] == '\n' || t[p] == '\r')) ++p;
+            if (p >= t.size()) break;
+            const size_t st = p;
+            while (p < t.size() && t[p] != ' ' && t[p] != '\t' && t[p] != '\n' && t[p] != '\r') ++p;
+            const size_t len = p - st;
+            ++total_toks;
+            if (len == 1 && t[st] == 'O') {
+                ++bio_toks;
+            } else if (len >= 3 && t[st + 1] == '-' &&
+                       (t[st] == 'B' || t[st] == 'I' || t[st] == 'E' || t[st] == 'S' || t[st] == 'M')) {
+                ++bio_toks;
+            }
+        }
+        if (total_toks >= 3 && bio_toks * 2 >= total_toks) return true;
+    }
+    return false;
+}
+
+std::string extract_first_title_or_sentence(const std::string& doc, size_t max_bytes) {
+    size_t nl = doc.find('\n');
+    std::string head = (nl != std::string::npos && nl <= max_bytes) ? doc.substr(0, nl) : doc.substr(0, std::min(doc.size(), max_bytes));
+    // Ensure UTF-8 safe truncation if sliced mid-character
+    while (!head.empty() && !valid_utf8_basic(head)) head.pop_back();
+    return trim_copy(head);
+}
+
+std::string extract_clean_excerpt(const std::string& doc, size_t min_bytes, size_t max_bytes) {
+    // Prefer a clean contiguous paragraph within [min_bytes, max_bytes]
+    size_t pos = 0;
+    while (pos < doc.size()) {
+        size_t end = doc.find("\n\n", pos);
+        if (end == std::string::npos) end = doc.size();
+        std::string para = trim_copy(doc.substr(pos, end - pos));
+        if (para.size() >= min_bytes && para.size() <= max_bytes &&
+            valid_utf8_basic(para) && !sft_text_has_repetition_or_refusal(para)) {
+            return para;
+        }
+        pos = (end < doc.size()) ? (end + 2) : doc.size();
+    }
+    if (doc.size() >= min_bytes) {
+        size_t take = std::min(doc.size(), max_bytes);
+        // Snap back to sentence boundary if possible
+        size_t cut = take;
+        for (size_t i = take; i > min_bytes; --i) {
+            if (doc[i - 1] == '.' || doc[i - 1] == '\n' ||
+                (i >= 3 && std::memcmp(doc.data() + i - 3, "。", 3) == 0)) {
+                cut = i;
+                break;
+            }
+        }
+        std::string ex = doc.substr(0, cut);
+        while (!ex.empty() && !valid_utf8_basic(ex)) ex.pop_back();
+        ex = trim_copy(ex);
+        if (ex.size() >= min_bytes && !sft_text_has_repetition_or_refusal(ex)) return ex;
+    }
+    return {};
+}
+
+} // namespace
+
+Status prepare_sft_v2_dataset(const SftV2Config& cfg,
+                              const std::string& output_jsonl,
+                              SftV2Stats* stats_out) {
+    SftV2Stats stats{};
+    std::mt19937_64 rng(cfg.seed);
+    std::unordered_set<u64> seen_exact;
+    seen_exact.reserve(262144);
+
+    std::array<std::vector<std::vector<u64>>, 4> sim_bands;
+    for (auto& b : sim_bands) b.resize(65536);
+
+    auto check_and_insert_dedup = [&](const std::string& dedup_key, bool use_simhash) -> bool {
+        u64 h1 = 0, h2 = 0;
+        compute_exact_hash128(dedup_key, h1, h2);
+        if (!seen_exact.insert(h1 ^ h2).second) return false;
+        if (!use_simhash || dedup_key.size() < 64) return true;
+        const u64 fp = compute_simhash64(dedup_key);
+        const u16 ks[4] = {
+            static_cast<u16>(fp & 0xFFFFU),
+            static_cast<u16>((fp >> 16) & 0xFFFFU),
+            static_cast<u16>((fp >> 32) & 0xFFFFU),
+            static_cast<u16>((fp >> 48) & 0xFFFFU)
+        };
+        for (int b = 0; b < 4; ++b) {
+            for (const u64 ex : sim_bands[static_cast<size_t>(b)][ks[b]]) {
+                if (static_cast<u32>(std::popcount(fp ^ ex)) <= 2U) return false;
+            }
+        }
+        for (int b = 0; b < 4; ++b) {
+            auto& bucket = sim_bands[static_cast<size_t>(b)][ks[b]];
+            if (bucket.size() < 128) bucket.push_back(fp);
+        }
+        return true;
+    };
+
+    auto try_accept = [&](const std::vector<std::pair<std::string, std::string>>& msgs,
+                          bool strict_json,
+                          bool use_simhash,
+                          std::vector<SftHqRecord>& pool) -> bool {
+        if (msgs.size() < 2 || msgs.back().first != "assistant") {
+            ++stats.dropped_quality;
+            return false;
+        }
+        bool has_user = false;
+        size_t total_len = 0;
+        std::string dedup_key;
+        for (const auto& m : msgs) {
+            if (m.second.empty() || sft_text_has_repetition_or_refusal(m.second)) {
+                ++stats.dropped_quality;
+                return false;
+            }
+            if (!strict_json && m.first == "assistant" && contains_nested_json_loop_artifact(m.second)) {
+                ++stats.dropped_nested_json;
+                return false;
+            }
+            if (m.first == "user") has_user = true;
+            total_len += m.second.size();
+            if (m.first == "user" || m.first == "assistant") {
+                dedup_key.append(m.second);
+                dedup_key.push_back('|');
+            }
+        }
+        if (!has_user || total_len < 24 || total_len > cfg.max_record_bytes) {
+            ++stats.dropped_quality;
+            return false;
+        }
+        if (!check_and_insert_dedup(dedup_key, use_simhash)) {
+            ++stats.dropped_dedup;
+            return false;
+        }
+        pool.push_back(SftHqRecord{serialize_chat_messages(msgs), static_cast<u64>(msgs.size()), strict_json});
+        return true;
+    };
+
+    std::vector<SftHqRecord> all_records;
+    auto take_capped = [&](std::vector<SftHqRecord>& pool, u64 cap, u64& kept_counter) {
+        std::shuffle(pool.begin(), pool.end(), rng);
+        if (cap > 0 && pool.size() > cap) pool.resize(static_cast<size_t>(cap));
+        kept_counter += pool.size();
+        for (auto& r : pool) {
+            if (r.is_strict_json) ++stats.total_json_strict;
+            all_records.push_back(std::move(r));
+        }
+        pool.clear();
+    };
+
+    // ------------------------------------------------------------------------
+    // Pool 1: COIG-CQIA (Curated Chinese QA & Explanations)
+    // ------------------------------------------------------------------------
+    {
+        std::vector<SftHqRecord> pool;
+        for (const auto& p : cfg.coig_paths) {
+            (void)stream_json_records(p, [&](const JsonValue& rec) {
+                if (!rec.is_object()) return true;
+                const std::string instr = trim_copy(rec.get_string("instruction"));
+                const std::string inp   = trim_copy(rec.get_string("input"));
+                const std::string out   = trim_copy(rec.get_string("output"));
+                if (instr.empty() || out.size() < 20 || out.size() > 2200) return true;
+                std::string u = instr;
+                if (!inp.empty()) { u.append("\n\n"); u.append(inp); }
+                std::vector<std::pair<std::string, std::string>> msgs = {
+                    {"user", std::move(u)},
+                    {"assistant", out}
+                };
+                (void)try_accept(msgs, false, true, pool);
+                return true;
+            });
+        }
+        take_capped(pool, cfg.max_coig, stats.kept_coig_zh);
+    }
+
+    // ------------------------------------------------------------------------
+    // Pool 2: Firefly-1.1M (Faithful ZH Summary / Rewrite / MRC / Translation
+    //         + Capped Bilingual Flat Sentiment JSON)
+    // ------------------------------------------------------------------------
+    {
+        std::vector<SftHqRecord> zh_pool;
+        std::vector<SftHqRecord> sent_json_pool;
+        u64 sent_seq = 0;
+
+        const auto is_practical_v2_kind = [](const std::string& k) -> bool {
+            return k == "Summary" || k == "MRC" || k == "OpenQA" || k == "QA" ||
+                   k == "TextCorrection" || k == "Paraphrase" || k == "Rewrite" ||
+                   k == "Translation" || k == "KeywordRecognition" || k == "SentimentAnalyze" ||
+                   k == "Program";
+        };
+
+        for (const auto& p : cfg.firefly_paths) {
+            (void)stream_json_records(p, [&](const JsonValue& rec) {
+                if (zh_pool.size() >= cfg.max_firefly_zh * 3 &&
+                    sent_json_pool.size() >= cfg.max_firefly_json_sent * 3) {
+                    return false;
+                }
+                if (!rec.is_object()) return true;
+                const std::string kind = rec.get_string("kind");
+                if (!is_practical_v2_kind(kind)) return true;
+
+                const std::string inp = trim_copy(rec.get_string("input"));
+                const std::string tgt = trim_copy(rec.get_string("target"));
+                if (inp.size() < 16 || tgt.empty() || inp.size() + tgt.size() > cfg.max_record_bytes) return true;
+
+                if (kind == "SentimentAnalyze" && sent_json_pool.size() < cfg.max_firefly_json_sent * 3) {
+                    std::string sent_en;
+                    if (tgt.find("积极") != std::string::npos || tgt.find("正面") != std::string::npos ||
+                        tgt.find("正向") != std::string::npos || tgt == "好评") {
+                        sent_en = "positive";
+                    } else if (tgt.find("消极") != std::string::npos || tgt.find("负面") != std::string::npos ||
+                               tgt.find("负向") != std::string::npos || tgt == "差评") {
+                        sent_en = "negative";
+                    } else if (tgt.find("中立") != std::string::npos || tgt.find("中性") != std::string::npos) {
+                        sent_en = "neutral";
+                    }
+                    if (!sent_en.empty()) {
+                        std::vector<std::string> slines;
+                        std::istringstream iss(inp);
+                        std::string sl;
+                        while (std::getline(iss, sl)) {
+                            sl = trim_copy(sl);
+                            if (sl.empty()) continue;
+                            if (sl.find("情感分析") != std::string::npos ||
+                                sl.find("评论表达") != std::string::npos ||
+                                sl.find("选项：") != std::string::npos ||
+                                sl.find("哪种情感") != std::string::npos ||
+                                sl.find("消极还是积极") != std::string::npos ||
+                                sl.find("积极还是消极") != std::string::npos ||
+                                sl.find("正向还是负向") != std::string::npos ||
+                                sl.find("正面还是负面") != std::string::npos ||
+                                sl.find("判断下面") != std::string::npos) {
+                                continue;
+                            }
+                            slines.push_back(std::move(sl));
+                        }
+                        std::string core;
+                        for (size_t li = 0; li < slines.size(); ++li) {
+                            if (li > 0) core.push_back(' ');
+                            core.append(slines[li]);
+                        }
+                        if (core.size() >= 12 && core.size() <= 450) {
+                            const u64 s = sent_seq++;
+                            std::string prompt = ((s % 2) == 0)
+                                ? ("请判断下面句子的情感倾向，输出严格 JSON 对象 {\"sentiment\": \"positive\"|\"negative\"|\"neutral\"}。\n文本：" + core)
+                                : ("Classify the sentiment as JSON {\"sentiment\": \"positive\"|\"negative\"|\"neutral\"}.\nText: " + core);
+                            std::vector<std::pair<std::string, std::string>> msgs = {
+                                {"user", std::move(prompt)},
+                                {"assistant", "{\"sentiment\": \"" + sent_en + "\"}"}
+                            };
+                            (void)try_accept(msgs, true, true, sent_json_pool);
+                            return true;
+                        }
+                    }
+                }
+
+                if (kind == "Summary" && tgt.size() > 360) return true; // Keep concise summaries
+                if (tgt.size() >= 12 && zh_pool.size() < cfg.max_firefly_zh * 3) {
+                    std::vector<std::pair<std::string, std::string>> msgs = {
+                        {"user", inp},
+                        {"assistant", tgt}
+                    };
+                    (void)try_accept(msgs, false, true, zh_pool);
+                }
+                return true;
+            });
+        }
+        take_capped(zh_pool, cfg.max_firefly_zh, stats.kept_firefly_zh);
+        take_capped(sent_json_pool, cfg.max_firefly_json_sent, stats.kept_firefly_json);
+    }
+
+    // ------------------------------------------------------------------------
+    // Pool 3: Clean Short Code Writing & Explanation (CodeAlpaca + PythonCode18K)
+    // ------------------------------------------------------------------------
+    {
+        std::vector<SftHqRecord> pool;
+        auto push_code_item = [&](const std::string& instr, const std::string& inp, const std::string& out) {
+            if (instr.size() < 12 || out.size() < 20 || out.size() > 2200) return;
+            std::string u = instr;
+            if (!inp.empty() && inp != "Not applicable" && inp != "None") {
+                u.append("\nInput: ");
+                u.append(inp);
+            }
+            std::vector<std::pair<std::string, std::string>> msgs = {
+                {"user", std::move(u)},
+                {"assistant", out}
+            };
+            (void)try_accept(msgs, false, true, pool);
+        };
+
+        for (const auto& p : cfg.code_alpaca_paths) {
+            (void)stream_json_records(p, [&](const JsonValue& rec) {
+                if (!rec.is_object()) return true;
+                push_code_item(trim_copy(rec.get_string("instruction")),
+                               trim_copy(rec.get_string("input")),
+                               trim_copy(rec.get_string("output")));
+                return true;
+            });
+        }
+        for (const auto& pq : cfg.python_code_parquets) {
+            (void)read_parquet_rows(pq, {"instruction", "input", "output"}, [&](const ParquetRow& row) {
+                push_code_item(trim_copy(row.get_str("instruction")),
+                               trim_copy(row.get_str("input")),
+                               trim_copy(row.get_str("output")));
+                return true;
+            });
+        }
+        take_capped(pool, cfg.max_code_sft, stats.kept_code_sft);
+    }
+
+    // ------------------------------------------------------------------------
+    // Pool 4: Concise English Explanations & Multi-Turn QA (SlimOrca filtered)
+    // ------------------------------------------------------------------------
+    {
+        std::vector<SftHqRecord> pool;
+        const u64 scan_cap = (cfg.max_slimorca > 0) ? (cfg.max_slimorca * 4) : 80000ULL;
+        for (const auto& p : cfg.slimorca_paths) {
+            (void)stream_json_records(p, [&](const JsonValue& rec) {
+                if (pool.size() >= scan_cap) return false;
+                const JsonValue* conv = rec.get("conversations");
+                if (!conv || !conv->is_array()) return true;
+                std::vector<std::pair<std::string, std::string>> msgs;
+                size_t total_sz = 0;
+                for (const auto& t : conv->arr_val) {
+                    if (!t.is_object()) continue;
+                    std::string r = normalize_role(t.get_string("from"));
+                    std::string v = trim_copy(t.get_string("value"));
+                    if (r.empty() || v.empty()) continue;
+                    total_sz += v.size();
+                    msgs.emplace_back(std::move(r), std::move(v));
+                }
+                if (total_sz > 2600) { ++stats.dropped_quality; return true; }
+                (void)try_accept(msgs, false, true, pool);
+                return true;
+            });
+        }
+        take_capped(pool, cfg.max_slimorca, stats.kept_slimorca_en);
+    }
+
+    // ------------------------------------------------------------------------
+    // Pool 5 & 6: Strictly Flat-KV Bilingual JSON Extraction (InstructIE ZH/EN)
+    //             Capped so total JSON across all pools stays ~10-12%
+    // ------------------------------------------------------------------------
+    auto process_ie_flat = [&](const std::vector<std::string>& paths, bool is_zh, u64 cap, u64& kept_counter) {
+        std::vector<SftHqRecord> pool;
+        u64 seq = 0;
+        const u64 scan_limit = (cap > 0) ? std::max<u64>(cap * 16, 120000ULL) : 120000ULL;
+        for (const auto& p : paths) {
+            (void)stream_json_records(p, [&](const JsonValue& rec) {
+                if (pool.size() >= scan_limit) return false;
+                if (!rec.is_object()) return true;
+                std::string text = trim_copy(rec.get_string("text"));
+                if (text.empty()) text = trim_copy(rec.get_string("input"));
+                const JsonValue* rels = rec.get("relation");
+                if (text.size() < 24 || text.size() > 700 || !rels || !rels->is_array() || rels->arr_val.empty()) {
+                    return true;
+                }
+
+                std::string main_head;
+                std::vector<std::pair<std::string, std::string>> pairs;
+                std::unordered_set<std::string> used_keys;
+                const bool prefer_en_keys = (!is_zh) || ((seq % 2) == 0);
+
+                for (const auto& r : rels->arr_val) {
+                    if (!r.is_object()) continue;
+                    const std::string head = trim_copy(r.get_string("head"));
+                    const std::string rel  = trim_copy(r.get_string("relation"));
+                    const std::string tail = trim_copy(r.get_string("tail"));
+                    if (head.empty() || rel.empty() || tail.empty()) continue;
+                    if (head.size() > 64 || tail.size() > 64) continue;
+                    if (text.find(head) == std::string::npos || text.find(tail) == std::string::npos) continue;
+
+                    if (main_head.empty()) {
+                        main_head = head;
+                        const std::string hkey = prefer_en_keys ? "name" : "名称";
+                        pairs.emplace_back(hkey, head);
+                        used_keys.insert(hkey);
+                    }
+                    if (head != main_head) continue;
+
+                    std::string k = prefer_en_keys ? map_ie_relation_to_en_key(rel, is_zh) : rel;
+                    if (k.empty()) k = rel;
+                    if (used_keys.insert(k).second) {
+                        pairs.emplace_back(k, tail);
+                        if (pairs.size() >= 3) break; // Keep concise 2-3 field flat objects
+                    }
+                }
+                if (pairs.size() < 2) return true;
+
+                std::string verified;
+                if (!normalize_strict_flat_json_object(build_flat_json_obj(pairs), verified)) {
+                    ++stats.dropped_nested_json;
+                    return true;
+                }
+
+                std::vector<std::string> keys;
+                keys.reserve(pairs.size());
+                for (const auto& kv : pairs) keys.push_back(kv.first);
+
+                std::string user_prompt;
+                const u64 tmpl = (seq++) % 3;
+                if (is_zh) {
+                    const std::string klist = format_key_list_zh(keys);
+                    if (tmpl == 0) {
+                        user_prompt = "请从下面文本中提取指定信息，只输出严格 JSON 对象，包含键 " + klist + "。\n文本：" + text;
+                    } else if (tmpl == 1) {
+                        user_prompt = "从以下文本中抽取字段 " + klist + "，仅输出标准 JSON：\n" + text;
+                    } else {
+                        user_prompt = "Extract fields " + format_key_list_en(keys) + " as a strict JSON object.\nText: " + text;
+                    }
+                } else {
+                    const std::string klist = format_key_list_en(keys);
+                    if (tmpl == 0) {
+                        user_prompt = "Extract the requested fields as a strict JSON object with keys " + klist + ".\nText: " + text;
+                    } else if (tmpl == 1) {
+                        user_prompt = "From the text below, output only a valid JSON object with keys " + klist + ".\nText: " + text;
+                    } else {
+                        user_prompt = "Parse the passage into strict JSON containing keys " + klist + ".\nText: " + text;
+                    }
+                }
+
+                std::vector<std::pair<std::string, std::string>> msgs = {
+                    {"user", std::move(user_prompt)},
+                    {"assistant", std::move(verified)}
+                };
+                (void)try_accept(msgs, true, false, pool);
+                return true;
+            });
+        }
+        take_capped(pool, cap, kept_counter);
+    };
+    process_ie_flat(cfg.instructie_zh_paths, true,  cfg.max_instructie_zh, stats.kept_instructie_zh);
+    process_ie_flat(cfg.instructie_en_paths, false, cfg.max_instructie_en, stats.kept_instructie_en);
+
+    // ------------------------------------------------------------------------
+    // Pool 7: Optional Qwen4-35B Distilled Golden SFT Fusion
+    //         Accepts {"id","task","system","prompt","response"} OR {"messages":[...]}
+    // ------------------------------------------------------------------------
+    {
+        std::vector<SftHqRecord> pool;
+        for (const auto& p : cfg.distilled_sft_paths) {
+            (void)stream_json_records(p, [&](const JsonValue& rec) {
+                if (!rec.is_object()) return true;
+                const std::string task = rec.get_string("task");
+                const bool is_json_task = (task == "json_extract");
+                const bool is_non_json_boundary = (task == "non_json_boundary");
+
+                std::vector<std::pair<std::string, std::string>> msgs;
+                if (const JsonValue* ml = rec.get("messages"); ml != nullptr && ml->is_array()) {
+                    for (const auto& t : ml->arr_val) {
+                        if (!t.is_object()) continue;
+                        std::string r = normalize_role(t.get_string("role"));
+                        std::string v = strip_think_blocks(t.get_string("content"));
+                        if (!r.empty() && !v.empty()) msgs.emplace_back(std::move(r), std::move(v));
+                    }
+                } else {
+                    const std::string sys  = trim_copy(rec.get_string("system"));
+                    const std::string prm  = trim_copy(rec.get_string("prompt"));
+                    const std::string resp = strip_think_blocks(rec.get_string("response"));
+                    if (prm.empty() || resp.empty()) return true;
+                    if (!sys.empty()) msgs.emplace_back("system", sys);
+                    msgs.emplace_back("user", prm);
+                    msgs.emplace_back("assistant", resp);
+                }
+
+                if (msgs.size() < 2 || msgs.back().first != "assistant") return true;
+                if (is_json_task) {
+                    std::string clean_js;
+                    if (!normalize_strict_flat_json_object(msgs.back().second, clean_js)) {
+                        ++stats.dropped_nested_json;
+                        return true;
+                    }
+                    msgs.back().second = std::move(clean_js);
+                } else if (is_non_json_boundary) {
+                    const std::string& a = msgs.back().second;
+                    if (!a.empty() && (a.front() == '{' || a.front() == '[')) {
+                        ++stats.dropped_nested_json;
+                        return true;
+                    }
+                }
+
+                if (try_accept(msgs, is_json_task, false, pool)) {
+                    const SftHqRecord& base = pool.back();
+                    const u32 reps = std::max<u32>(1U, cfg.distilled_repeat);
+                    for (u32 r = 1; r < reps; ++r) {
+                        pool.push_back(base);
+                    }
+                }
+                return true;
+            });
+        }
+        stats.kept_distilled = pool.size();
+        for (auto& r : pool) {
+            if (r.is_strict_json) ++stats.total_json_strict;
+            all_records.push_back(std::move(r));
+        }
+    }
+
+    // Final deterministic shuffle & write
+    std::shuffle(all_records.begin(), all_records.end(), rng);
+
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path op(output_jsonl);
+    if (op.has_parent_path()) fs::create_directories(op.parent_path(), ec);
+
+    std::ofstream ofs(output_jsonl, std::ios::binary);
+    if (!ofs) return Status::Error(StatusCode::IO_ERROR, "Failed writing SFT-v2 JSONL: " + output_jsonl);
+    for (const auto& item : all_records) {
+        ofs.write(item.line.data(), static_cast<std::streamsize>(item.line.size()));
+        ofs.put('\n');
+        stats.total_turns += item.turns;
+        stats.total_bytes += item.line.size() + 1;
+    }
+    stats.total_kept = all_records.size();
+    if (stats_out != nullptr) *stats_out = stats;
+    return Status::Ok();
+}
+
+Status distill_jsonl_to_fdoc(const std::vector<std::string>& input_jsonls,
+                             const std::string& output_fdoc,
+                             u64* kept_docs_out,
+                             u64* kept_bytes_out,
+                             u32 repeat) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path op(output_fdoc);
+    if (op.has_parent_path()) fs::create_directories(op.parent_path(), ec);
+
+    std::FILE* fp = std::fopen(output_fdoc.c_str(), "wb");
+    if (fp == nullptr) return Status::Error(StatusCode::IO_ERROR, "Failed opening fdoc output: " + output_fdoc);
+
+    const u32 reps = std::clamp<u32>(repeat, 1U, 8U);
+    std::unordered_set<u64> seen;
+    u64 docs = 0, bytes = 0;
+    for (const auto& p : input_jsonls) {
+        Status st = stream_json_records(p, [&](const JsonValue& rec) {
+            if (!rec.is_object()) return true;
+            std::string body = strip_think_blocks(rec.get_string("response"));
+            if (body.empty()) body = strip_think_blocks(rec.get_string("text"));
+            if (body.size() < 120 || body.size() > 32768 || sft_text_has_repetition_or_refusal(body)) {
+                return true;
+            }
+            u64 h1 = 0, h2 = 0;
+            compute_exact_hash128(body, h1, h2);
+            if (!seen.insert(h1 ^ h2).second) return true;
+            for (u32 r = 0; r < reps; ++r) {
+                std::fwrite(body.data(), 1, body.size(), fp);
+                std::fputc('\0', fp);
+                ++docs;
+                bytes += body.size();
+            }
+            return true;
+        });
+        if (!st.ok()) {
+            std::fclose(fp);
+            return st;
+        }
+    }
+    std::fclose(fp);
+    if (kept_docs_out) *kept_docs_out = docs;
+    if (kept_bytes_out) *kept_bytes_out = bytes;
+    return Status::Ok();
+}
+
+Status generate_distill_prompt_seeds(const DistillPromptGenConfig& cfg,
+                                     const std::string& out_textbook_jsonl,
+                                     const std::string& out_sft_jsonl,
+                                     u64* textbook_count_out,
+                                     u64* sft_count_out) {
+    std::mt19937_64 rng(cfg.seed);
+
+    // Collect clean excerpts from ZH/EN Wikipedia & Edu corpora via reservoir sampling
+    auto sample_excerpts = [&](const std::string& path, size_t target, size_t min_b, size_t max_b,
+                               std::vector<std::string>& out) {
+        out.clear();
+        if (path.empty()) return;
+        u64 seen = 0;
+        (void)stream_documents_from_file(path, "text", [&](std::string&& doc) {
+            if (seen > target * 40 && out.size() >= target) return false;
+            const std::string ex = extract_clean_excerpt(doc, min_b, max_b);
+            if (ex.empty()) return true;
+            ++seen;
+            if (out.size() < target) {
+                out.push_back(ex);
+            } else {
+                const u64 slot = rng() % seen;
+                if (slot < target) out[static_cast<size_t>(slot)] = ex;
+            }
+            return true;
+        });
+    };
+
+    std::vector<std::string> zh_wiki_ex, en_wiki_ex, zh_edu_ex, en_edu_ex;
+    const size_t half_tb = static_cast<size_t>(cfg.num_textbook_prompts / 2 + 500);
+    sample_excerpts(cfg.zh_wiki_fdoc, half_tb, 160, 750, zh_wiki_ex);
+    sample_excerpts(cfg.en_wiki_fdoc, half_tb, 200, 850, en_wiki_ex);
+    sample_excerpts(cfg.zh_edu_fdoc,  static_cast<size_t>(cfg.num_sft_prompts), 150, 550, zh_edu_ex);
+    sample_excerpts(cfg.en_edu_fdoc,  static_cast<size_t>(cfg.num_sft_prompts / 2 + 500), 180, 650, en_edu_ex);
+
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    if (fs::path(out_textbook_jsonl).has_parent_path()) {
+        fs::create_directories(fs::path(out_textbook_jsonl).parent_path(), ec);
+    }
+    if (fs::path(out_sft_jsonl).has_parent_path()) {
+        fs::create_directories(fs::path(out_sft_jsonl).parent_path(), ec);
+    }
+
+    auto write_seed_line = [](std::ofstream& ofs, const std::string& id, const std::string& task,
+                              const std::string& sys, const std::string& prompt) {
+        ofs << "{\"id\":\"" << json_escape(id)
+            << "\",\"task\":\"" << json_escape(task)
+            << "\",\"system\":\"" << json_escape(sys)
+            << "\",\"prompt\":\"" << json_escape(prompt) << "\"}\n";
+    };
+
+    // 1. Textbook Distillation Seeds (50% ZH / 50% EN high-density structured explanations)
+    std::ofstream tfs(out_textbook_jsonl, std::ios::binary);
+    if (!tfs) return Status::Error(StatusCode::IO_ERROR, "Failed opening: " + out_textbook_jsonl);
+    u64 tb_cnt = 0;
+    const u64 target_zh_tb = cfg.num_textbook_prompts / 2;
+    const u64 target_en_tb = cfg.num_textbook_prompts - target_zh_tb;
+
+    for (size_t i = 0; i < zh_wiki_ex.size() && tb_cnt < target_zh_tb; ++i) {
+        const std::string topic = extract_first_title_or_sentence(zh_wiki_ex[i], 96);
+        const std::string sys = "你是一位严谨的百科与教材作者。请用清晰、准确、高信息密度的简体中文撰写科普教材短文，不使用套话。";
+        const std::string prompt = "请参考以下背景资料的核心主题，撰写一篇 350–550 字的结构化中文教材讲解（涵盖核心定义、工作原理/关键事实与实际意义，严禁凭空编造数据）：\n\n参考片段：" + zh_wiki_ex[i];
+        (void)topic;
+        write_seed_line(tfs, "tb_zh_" + std::to_string(tb_cnt), "textbook", sys, prompt);
+        ++tb_cnt;
+    }
+    u64 en_tb = 0;
+    for (size_t i = 0; i < en_wiki_ex.size() && en_tb < target_en_tb; ++i) {
+        const std::string sys = "You are a clear, rigorous textbook author. Write dense, accurate educational prose without filler.";
+        const std::string prompt = "Using the factual core of the excerpt below, write a concise 250-400 word textbook explanation covering the definition, mechanism or historical context, and key takeaway:\n\nExcerpt: " + en_wiki_ex[i];
+        write_seed_line(tfs, "tb_en_" + std::to_string(en_tb), "textbook", sys, prompt);
+        ++en_tb;
+        ++tb_cnt;
+    }
+
+    // 2. Golden SFT Distillation Seeds (6 targeted practical categories)
+    std::ofstream sfs(out_sft_jsonl, std::ios::binary);
+    if (!sfs) return Status::Error(StatusCode::IO_ERROR, "Failed opening: " + out_sft_jsonl);
+    u64 sft_cnt = 0;
+    const u64 n_qa_zh   = (cfg.num_sft_prompts * 25) / 100;
+    const u64 n_sum_zh  = (cfg.num_sft_prompts * 20) / 100;
+    const u64 n_json    = (cfg.num_sft_prompts * 16) / 100;
+    const u64 n_nonjson = (cfg.num_sft_prompts * 14) / 100;
+    const u64 n_qa_en   = (cfg.num_sft_prompts * 13) / 100;
+    const u64 n_code    = cfg.num_sft_prompts - (n_qa_zh + n_sum_zh + n_json + n_nonjson + n_qa_en);
+
+    // 2a. qa_zh: Clear Chinese concept explanations
+    for (size_t i = 0; i < zh_edu_ex.size() && i < n_qa_zh; ++i) {
+        const std::string topic = extract_first_title_or_sentence(zh_edu_ex[i], 80);
+        const std::string prompt = "请根据下面背景信息，用简短清晰的中文（120–260字）向读者解释其中的核心概念或原理，条理分明、不要重复啰嗦：\n" + zh_edu_ex[i];
+        (void)topic;
+        write_seed_line(sfs, "sft_qazh_" + std::to_string(i), "qa_zh", "", prompt);
+        ++sft_cnt;
+    }
+
+    // 2b. summary_zh: Strictly faithful 1-sentence / short Chinese summaries
+    const size_t sum_off = std::min(zh_edu_ex.size(), static_cast<size_t>(n_qa_zh));
+    for (size_t i = 0; sum_off + i < zh_edu_ex.size() && i < n_sum_zh; ++i) {
+        const std::string& para = zh_edu_ex[sum_off + i];
+        const std::string prompt = (i % 2 == 0)
+            ? ("请将下面这段话忠实地总结成一句话，只依据原文内容，绝不添加原文没有的数字或事实：\n" + para)
+            : ("请用不超过 60 字的简洁中文概括以下文本的核心要点：\n" + para);
+        write_seed_line(sfs, "sft_sumzh_" + std::to_string(i), "summary_zh", "", prompt);
+        ++sft_cnt;
+    }
+
+    // 2c. non_json_boundary: Explicit natural-language answers to prevent spurious JSON emission
+    const size_t nj_off = std::min(zh_edu_ex.size(), sum_off + static_cast<size_t>(n_sum_zh));
+    for (size_t i = 0; i < n_nonjson; ++i) {
+        std::string prompt;
+        if (i % 2 == 0 && nj_off + i < zh_edu_ex.size()) {
+            prompt = "请用自然流畅的中文段落概括下面这段文字的主要信息（直接用普通中文回答，不要使用 JSON 或代码格式）：\n" + zh_edu_ex[nj_off + i];
+        } else if (i < en_edu_ex.size()) {
+            prompt = "Summarize the main point of the following paragraph in 2-3 plain English sentences (plain prose only, no JSON):\n" + en_edu_ex[i];
+        } else {
+            break;
+        }
+        write_seed_line(sfs, "sft_nonjson_" + std::to_string(i), "non_json_boundary", "", prompt);
+        ++sft_cnt;
+    }
+
+    // 2d. qa_en: Concise English 3-sentence explanations
+    const size_t en_off = std::min(en_edu_ex.size(), static_cast<size_t>(n_nonjson));
+    for (size_t i = 0; en_off + i < en_edu_ex.size() && i < n_qa_en; ++i) {
+        const std::string prompt = "Explain the key idea in the passage below in 3 concise, accurate English sentences:\n" + en_edu_ex[en_off + i];
+        write_seed_line(sfs, "sft_qaen_" + std::to_string(i), "qa_en", "", prompt);
+        ++sft_cnt;
+    }
+
+    // 2e. json_extract: Strictly grounded flat-KV bilingual JSON extraction prompts
+    u64 je_cnt = 0;
+    auto collect_json_seeds = [&](const std::string& path, bool is_zh, u64 quota) {
+        if (path.empty()) return;
+        u64 added = 0;
+        u64 step = 0;
+        (void)stream_json_records(path, [&](const JsonValue& rec) {
+            if (added >= quota) return false;
+            if ((step++ % 7) != 0) return true; // Stride across domains
+            std::string text = trim_copy(rec.get_string("text"));
+            if (text.empty()) text = trim_copy(rec.get_string("input"));
+            const JsonValue* rels = rec.get("relation");
+            if (text.size() < 28 || text.size() > 450 || !rels || !rels->is_array() || rels->arr_val.empty()) return true;
+            std::string main_head;
+            std::vector<std::string> keys;
+            std::unordered_set<std::string> seen_k;
+            for (const auto& r : rels->arr_val) {
+                if (!r.is_object()) continue;
+                const std::string h = trim_copy(r.get_string("head"));
+                const std::string rel = trim_copy(r.get_string("relation"));
+                const std::string t = trim_copy(r.get_string("tail"));
+                if (h.empty() || rel.empty() || t.empty()) continue;
+                if (text.find(h) == std::string::npos || text.find(t) == std::string::npos) continue;
+                if (main_head.empty()) {
+                    main_head = h;
+                    keys.push_back("name");
+                    seen_k.insert("name");
+                }
+                if (h != main_head) continue;
+                std::string k = map_ie_relation_to_en_key(rel, is_zh);
+                if (k.empty()) continue;
+                if (seen_k.insert(k).second) {
+                    keys.push_back(k);
+                    if (keys.size() >= 3) break;
+                }
+            }
+            if (keys.size() < 2) return true;
+            std::string prompt = is_zh
+                ? ("请严格依据下面文本提取信息，仅输出单层严格 JSON 对象，键为 " + format_key_list_zh(keys) + "（不要输出解释或 Markdown）：\n文本：" + text)
+                : ("Extract the requested facts strictly from the text below as a flat JSON object with keys " + format_key_list_en(keys) + " (JSON only, no explanation).\nText: " + text);
+            write_seed_line(sfs, "sft_json_" + std::to_string(je_cnt++), "json_extract", "", prompt);
+            ++added;
+            ++sft_cnt;
+            return true;
+        });
+    };
+    collect_json_seeds(cfg.instructie_zh_path, true,  n_json / 2);
+    collect_json_seeds(cfg.instructie_en_path, false, n_json - (n_json / 2));
+
+    // 2f. code: Clean practical Python & C++ short function prompts (diverse templates)
+    static const char* kCodeTopics[] = {
+        "iterative Fibonacci sequence", "binary search on a sorted array", "merge two sorted lists",
+        "check whether a string is a palindrome ignoring case", "count word frequencies using a hash map",
+        "find the maximum subarray sum (Kadane's algorithm)", "reverse a singly linked list",
+        "validate balanced parentheses/brackets", "compute greatest common divisor (Euclidean algorithm)",
+        "transpose a 2D matrix", "flatten nested lists", "implement an LRU cache",
+        "run-length encoding and decoding", "breadth-first search on an adjacency list graph",
+        "depth-first search cycle detection", "quicksort partition", "top-k frequent elements",
+        "longest common prefix of strings", "parse a CSV line with quoted fields", "moving average filter",
+        "dot product and cosine similarity of two vectors", "softmax numerically stable implementation",
+        "matrix multiplication", "Sieve of Eratosthenes for prime numbers", "levenshtein edit distance",
+        "UTF-8 codepoint counter", "binary tree level-order traversal", "validate an IPv4 address",
+        "token bucket rate limiter", "prefix sum range query"
+    };
+    const size_t n_topics = sizeof(kCodeTopics) / sizeof(kCodeTopics[0]);
+    for (u64 i = 0; i < n_code; ++i) {
+        const char* topic = kCodeTopics[i % n_topics];
+        const u64 variant = (i / n_topics) % 4;
+        std::string prompt;
+        if (variant == 0) {
+            prompt = std::string("Write a clean, concise Python function for ") + topic + " with a short usage example.";
+        } else if (variant == 1) {
+            prompt = std::string("请用简洁清晰的 Python 代码实现：") + topic + "，并附 2 行简短时间复杂度说明。";
+        } else if (variant == 2) {
+            prompt = std::string("Write a concise modern C++20 function implementing ") + topic + " with clear variable names.";
+        } else {
+            prompt = std::string("请写一个简短易读的 C++20 函数实现 ") + topic + "，并简要解释核心步骤。";
+        }
+        write_seed_line(sfs, "sft_code_" + std::to_string(i), "code", "", prompt);
+        ++sft_cnt;
+    }
+
+    if (textbook_count_out) *textbook_count_out = tb_cnt;
+    if (sft_count_out) *sft_count_out = sft_cnt;
+    return Status::Ok();
+}
+
 } // namespace flint

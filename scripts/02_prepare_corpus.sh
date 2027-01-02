@@ -10,6 +10,9 @@
 # Usage:
 #   ./scripts/02_prepare_corpus.sh --preset 125m --data-dir /path/to/flint-lm-data
 #   ./scripts/02_prepare_corpus.sh --preset 320m --data-dir /path/to/flint-lm-data
+#   ./scripts/02_prepare_corpus.sh --preset 320m-full --data-dir /path/to/flint-lm-data \
+#       [--distilled-sft /path/to/distill_sft.jsonl] \
+#       [--distilled-textbook /path/to/distill_textbook.jsonl]
 # ==============================================================================
 set -euo pipefail
 
@@ -18,16 +21,22 @@ DATA_DIR="${FLINT_DATA_DIR:-./data/corpus}"
 FLINT_BIN="${FLINT_BIN:-./build/flint}"
 THREADS="${THREADS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 8)}"
 SEED="${SEED:-42}"
+DISTILLED_SFT=""
+DISTILLED_TEXTBOOK=""
+DISTILLED_REPEAT="${DISTILLED_REPEAT:-2}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --preset)   PRESET="$2"; shift 2 ;;
-    --data-dir) DATA_DIR="$2"; shift 2 ;;
-    --flint)    FLINT_BIN="$2"; shift 2 ;;
-    --threads)  THREADS="$2"; shift 2 ;;
-    --seed)     SEED="$2"; shift 2 ;;
+    --preset)             PRESET="$2"; shift 2 ;;
+    --data-dir)           DATA_DIR="$2"; shift 2 ;;
+    --flint)              FLINT_BIN="$2"; shift 2 ;;
+    --threads)            THREADS="$2"; shift 2 ;;
+    --seed)               SEED="$2"; shift 2 ;;
+    --distilled-sft)      DISTILLED_SFT="$2"; shift 2 ;;
+    --distilled-textbook) DISTILLED_TEXTBOOK="$2"; shift 2 ;;
+    --distilled-repeat)   DISTILLED_REPEAT="$2"; shift 2 ;;
     -h|--help)
-      sed -n '2,15p' "$0"
+      sed -n '2,18p' "$0"
       exit 0
       ;;
     *)
@@ -81,25 +90,43 @@ rm -f "$DATA_DIR/sft/clean/_slimorca_60k.jsonl"
   --output "$DATA_DIR/dpo/clean/dpo_train.jsonl" \
   --seed "$SEED"
 
-if [[ "$PRESET" == "320m" || "$PRESET" == "all" ]]; then
-  echo "=== [2b/7] Build High-Density Bilingual SFT-HQ & 1:1 Balanced DPO for Flint-320M ==="
-  SFT_HQ_ARGS=(
+if [[ "$PRESET" == "320m" || "$PRESET" == "320m-full" || "$PRESET" == "all" ]]; then
+  echo "=== [2b/7] Build Balanced SFT-v2 (~11% Flat JSON + Code + ZH Summary/QA) & 1:1 Balanced DPO ==="
+  SFT_V2_ARGS=(
     --coig "$DATA_DIR/sft/raw/COIG-CQIA-full.jsonl"
-    --hermes-json "$DATA_DIR/sft/raw/hermes_json_single.json"
-    --hermes-json "$DATA_DIR/sft/raw/hermes_json_agentic.json"
     --slimorca "$DATA_DIR/sft/raw/slimorca.jsonl"
-    --max-coig 28000 --max-firefly-zh 18000 --max-firefly-json 3500
-    --max-hermes-json 3000 --max-json-training 6000
-    --max-instructie-zh 9000 --max-instructie-en 6500 --max-slimorca 18000
+    --max-coig 28000 --max-firefly-zh 20000 --max-code 11000
+    --max-slimorca 17000 --max-firefly-json 2000
+    --max-instructie-zh 4200 --max-instructie-en 3300
     --seed "$SEED"
-    --output "$DATA_DIR/sft/clean/sft_320m_hq.jsonl"
+    --output "$DATA_DIR/sft/clean/sft_320m_v2_open.jsonl"
   )
-  [[ -s "$DATA_DIR/sft/raw/firefly_1.1m.jsonl" ]]    && SFT_HQ_ARGS+=(--firefly "$DATA_DIR/sft/raw/firefly_1.1m.jsonl")
-  [[ -s "$DATA_DIR/sft/raw/json_training_1.json" ]]  && SFT_HQ_ARGS+=(--json-training "$DATA_DIR/sft/raw/json_training_1.json")
-  [[ -s "$DATA_DIR/sft/raw/json_training_2.json" ]]  && SFT_HQ_ARGS+=(--json-training "$DATA_DIR/sft/raw/json_training_2.json")
-  [[ -s "$DATA_DIR/sft/raw/instructie_zh.json" ]]    && SFT_HQ_ARGS+=(--instructie-zh "$DATA_DIR/sft/raw/instructie_zh.json")
-  [[ -s "$DATA_DIR/sft/raw/instructie_en.json" ]]    && SFT_HQ_ARGS+=(--instructie-en "$DATA_DIR/sft/raw/instructie_en.json")
-  "$FLINT_BIN" data prepare-sft-hq "${SFT_HQ_ARGS[@]}"
+  [[ -s "$DATA_DIR/sft/raw/firefly_1.1m.jsonl" ]]       && SFT_V2_ARGS+=(--firefly "$DATA_DIR/sft/raw/firefly_1.1m.jsonl")
+  [[ -s "$DATA_DIR/sft/raw/code_alpaca_20k.json" ]]     && SFT_V2_ARGS+=(--code-alpaca "$DATA_DIR/sft/raw/code_alpaca_20k.json")
+  [[ -s "$DATA_DIR/sft/raw/python_code_18k.parquet" ]]  && SFT_V2_ARGS+=(--python-code-pq "$DATA_DIR/sft/raw/python_code_18k.parquet")
+  [[ -s "$DATA_DIR/sft/raw/instructie_zh.json" ]]       && SFT_V2_ARGS+=(--instructie-zh "$DATA_DIR/sft/raw/instructie_zh.json")
+  [[ -s "$DATA_DIR/sft/raw/instructie_en.json" ]]       && SFT_V2_ARGS+=(--instructie-en "$DATA_DIR/sft/raw/instructie_en.json")
+  "$FLINT_BIN" data prepare-sft-v2 "${SFT_V2_ARGS[@]}"
+
+  if [[ -n "$DISTILLED_SFT" && -s "$DISTILLED_SFT" ]]; then
+    SFT_V2_DIST_ARGS=(
+      --coig "$DATA_DIR/sft/raw/COIG-CQIA-full.jsonl"
+      --slimorca "$DATA_DIR/sft/raw/slimorca.jsonl"
+      --distilled "$DISTILLED_SFT"
+      --distilled-repeat "$DISTILLED_REPEAT"
+      --max-coig 28000 --max-firefly-zh 20000 --max-code 11000
+      --max-slimorca 17000 --max-firefly-json 2000
+      --max-instructie-zh 4200 --max-instructie-en 3300
+      --seed "$SEED"
+      --output "$DATA_DIR/sft/clean/sft_320m_v2_distilled.jsonl"
+    )
+    [[ -s "$DATA_DIR/sft/raw/firefly_1.1m.jsonl" ]]      && SFT_V2_DIST_ARGS+=(--firefly "$DATA_DIR/sft/raw/firefly_1.1m.jsonl")
+    [[ -s "$DATA_DIR/sft/raw/code_alpaca_20k.json" ]]    && SFT_V2_DIST_ARGS+=(--code-alpaca "$DATA_DIR/sft/raw/code_alpaca_20k.json")
+    [[ -s "$DATA_DIR/sft/raw/python_code_18k.parquet" ]] && SFT_V2_DIST_ARGS+=(--python-code-pq "$DATA_DIR/sft/raw/python_code_18k.parquet")
+    [[ -s "$DATA_DIR/sft/raw/instructie_zh.json" ]]      && SFT_V2_DIST_ARGS+=(--instructie-zh "$DATA_DIR/sft/raw/instructie_zh.json")
+    [[ -s "$DATA_DIR/sft/raw/instructie_en.json" ]]      && SFT_V2_DIST_ARGS+=(--instructie-en "$DATA_DIR/sft/raw/instructie_en.json")
+    "$FLINT_BIN" data prepare-sft-v2 "${SFT_V2_DIST_ARGS[@]}"
+  fi
 
   "$FLINT_BIN" data prepare-dpo-balanced \
     --zh "$DATA_DIR/dpo/raw/dpo_zh.json" \
@@ -138,7 +165,7 @@ if [[ -d "$DATA_DIR/raw/en_val_c4" && -n "$(ls -A "$DATA_DIR/raw/en_val_c4" 2>/d
     --report "$CLEAN_REPORT"
 fi
 
-if [[ "$PRESET" == "320m" || "$PRESET" == "all" ]]; then
+if [[ "$PRESET" == "320m" || "$PRESET" == "320m-full" || "$PRESET" == "all" ]]; then
   "$FLINT_BIN" data clean --source en_fineweb_edu --lang en --field text --threads "$THREADS" \
     --input "$DATA_DIR/raw/en_fineweb_edu" \
     --output "$DATA_DIR/clean/en_fineweb_edu.fdoc" \
@@ -148,6 +175,18 @@ if [[ "$PRESET" == "320m" || "$PRESET" == "all" ]]; then
     "$FLINT_BIN" data clean --source zh_skypile --lang zh --field text --threads "$THREADS" \
       --input "$DATA_DIR/raw/zh_skypile" \
       --output "$DATA_DIR/clean/zh_skypile.fdoc" \
+      --report "$CLEAN_REPORT"
+  fi
+  if [[ -d "$DATA_DIR/raw/zh_wiki" && -n "$(ls -A "$DATA_DIR/raw/zh_wiki" 2>/dev/null)" ]]; then
+    "$FLINT_BIN" data clean --source zh_wiki --lang zh --field text --threads "$THREADS" \
+      --input "$DATA_DIR/raw/zh_wiki" \
+      --output "$DATA_DIR/clean/zh_wiki.fdoc" \
+      --report "$CLEAN_REPORT"
+  fi
+  if [[ -d "$DATA_DIR/raw/en_wiki" && -n "$(ls -A "$DATA_DIR/raw/en_wiki" 2>/dev/null)" ]]; then
+    "$FLINT_BIN" data clean --source en_wiki --lang en --field text --threads "$THREADS" \
+      --input "$DATA_DIR/raw/en_wiki" \
+      --output "$DATA_DIR/clean/en_wiki.fdoc" \
       --report "$CLEAN_REPORT"
   fi
 fi
@@ -168,7 +207,7 @@ echo "=== [4/7] Two-Stage Dedup (128-bit Exact + 64-bit SimHash) & 13-gram Decon
   --output "$DATA_DIR/clean/code_parrot.dedup.fdoc" \
   --report "$DATA_DIR/manifests/dedup_code_parrot.tsv"
 
-if [[ "$PRESET" == "320m" || "$PRESET" == "all" ]]; then
+if [[ "$PRESET" == "320m" || "$PRESET" == "320m-full" || "$PRESET" == "all" ]]; then
   "$FLINT_BIN" data dedup --threads "$THREADS" --eval-decontam "$DATA_DIR/eval/clean" \
     --input "$DATA_DIR/clean/en_fineweb_edu.fdoc" \
     --output "$DATA_DIR/clean/en_fineweb_edu.dedup.fdoc" \
@@ -179,6 +218,18 @@ if [[ "$PRESET" == "320m" || "$PRESET" == "all" ]]; then
       --input "$DATA_DIR/clean/zh_skypile.fdoc" \
       --output "$DATA_DIR/clean/zh_skypile.dedup.fdoc" \
       --report "$DATA_DIR/manifests/dedup_zh_skypile.tsv"
+  fi
+  if [[ -s "$DATA_DIR/clean/zh_wiki.fdoc" ]]; then
+    "$FLINT_BIN" data dedup --threads "$THREADS" --eval-decontam "$DATA_DIR/eval/clean" \
+      --input "$DATA_DIR/clean/zh_wiki.fdoc" \
+      --output "$DATA_DIR/clean/zh_wiki.dedup.fdoc" \
+      --report "$DATA_DIR/manifests/dedup_zh_wiki.tsv"
+  fi
+  if [[ -s "$DATA_DIR/clean/en_wiki.fdoc" ]]; then
+    "$FLINT_BIN" data dedup --threads "$THREADS" --eval-decontam "$DATA_DIR/eval/clean" \
+      --input "$DATA_DIR/clean/en_wiki.fdoc" \
+      --output "$DATA_DIR/clean/en_wiki.dedup.fdoc" \
+      --report "$DATA_DIR/manifests/dedup_en_wiki.tsv"
   fi
 fi
 
@@ -208,6 +259,62 @@ if [[ "$PRESET" == "125m" ]]; then
   "$FLINT_BIN" tokenizer encode --model "$TOK_MODEL" --threads "$THREADS" \
     --input "$DATA_DIR/clean/pretrain_125m_mix.fdoc" \
     --output "$DATA_DIR/tokenized/pretrain_125m_train.fbin"
+elif [[ "$PRESET" == "320m-full" || "$PRESET" == "all" ]]; then
+  MIX_FULL_ARGS=(
+    --source "en_fineweb_edu:$DATA_DIR/clean/en_fineweb_edu.dedup.fdoc:0.32"
+    --source "en_cosmopedia:$DATA_DIR/clean/en_cosmopedia.dedup.fdoc:0.11"
+    --source "zh_fineweb_edu:$DATA_DIR/clean/zh_fineweb_edu.dedup.fdoc:0.30"
+    --source "code_parrot:$DATA_DIR/clean/code_parrot.dedup.fdoc:0.13"
+  )
+  [[ -s "$DATA_DIR/clean/en_wiki.dedup.fdoc" ]]    && MIX_FULL_ARGS+=(--source "en_wiki:$DATA_DIR/clean/en_wiki.dedup.fdoc:0.05")
+  [[ -s "$DATA_DIR/clean/zh_wiki.dedup.fdoc" ]]    && MIX_FULL_ARGS+=(--source "zh_wiki:$DATA_DIR/clean/zh_wiki.dedup.fdoc:0.06")
+  [[ -s "$DATA_DIR/clean/zh_skypile.dedup.fdoc" ]] && MIX_FULL_ARGS+=(--source "zh_skypile:$DATA_DIR/clean/zh_skypile.dedup.fdoc:0.03")
+
+  "$FLINT_BIN" data mix --seed "$SEED" "${MIX_FULL_ARGS[@]}" \
+    --output "$DATA_DIR/clean/pretrain_320m_full_mix.fdoc"
+
+  "$FLINT_BIN" tokenizer encode --model "$TOK_MODEL" --threads "$THREADS" \
+    --input "$DATA_DIR/clean/pretrain_320m_full_mix.fdoc" \
+    --output "$DATA_DIR/tokenized/pretrain_320m_full.fbin"
+
+  # High-density v2 annealing pool (~700M+ tokens: textbooks + ZH/EN Wikipedia + clean code)
+  ANNEAL_V2_ARGS=(
+    --source "en_cosmopedia:$DATA_DIR/clean/en_cosmopedia.dedup.fdoc:0.32"
+    --source "zh_fineweb_edu:$DATA_DIR/clean/zh_fineweb_edu.dedup.fdoc:0.32"
+    --source "code_parrot:$DATA_DIR/clean/code_parrot.dedup.fdoc:0.12"
+  )
+  [[ -s "$DATA_DIR/clean/en_wiki.dedup.fdoc" ]] && ANNEAL_V2_ARGS+=(--source "en_wiki:$DATA_DIR/clean/en_wiki.dedup.fdoc:0.12")
+  [[ -s "$DATA_DIR/clean/zh_wiki.dedup.fdoc" ]] && ANNEAL_V2_ARGS+=(--source "zh_wiki:$DATA_DIR/clean/zh_wiki.dedup.fdoc:0.12")
+
+  "$FLINT_BIN" data mix --seed $((SEED + 2)) --target-bytes 3113851289 "${ANNEAL_V2_ARGS[@]}" \
+    --output "$DATA_DIR/clean/anneal_hq_v2_mix.fdoc"
+
+  "$FLINT_BIN" tokenizer encode --model "$TOK_MODEL" --threads "$THREADS" \
+    --input "$DATA_DIR/clean/anneal_hq_v2_mix.fdoc" \
+    --output "$DATA_DIR/tokenized/anneal_hq_v2.fbin"
+
+  if [[ -n "$DISTILLED_TEXTBOOK" && -s "$DISTILLED_TEXTBOOK" ]]; then
+    "$FLINT_BIN" data distill-to-fdoc \
+      --input "$DISTILLED_TEXTBOOK" \
+      --repeat 4 \
+      --output "$DATA_DIR/clean/distill_textbook.fdoc"
+
+    ANNEAL_DIST_ARGS=(
+      --source "distill_textbook:$DATA_DIR/clean/distill_textbook.fdoc:0.10"
+      --source "en_cosmopedia:$DATA_DIR/clean/en_cosmopedia.dedup.fdoc:0.28"
+      --source "zh_fineweb_edu:$DATA_DIR/clean/zh_fineweb_edu.dedup.fdoc:0.28"
+      --source "code_parrot:$DATA_DIR/clean/code_parrot.dedup.fdoc:0.12"
+    )
+    [[ -s "$DATA_DIR/clean/en_wiki.dedup.fdoc" ]] && ANNEAL_DIST_ARGS+=(--source "en_wiki:$DATA_DIR/clean/en_wiki.dedup.fdoc:0.11")
+    [[ -s "$DATA_DIR/clean/zh_wiki.dedup.fdoc" ]] && ANNEAL_DIST_ARGS+=(--source "zh_wiki:$DATA_DIR/clean/zh_wiki.dedup.fdoc:0.11")
+
+    "$FLINT_BIN" data mix --seed $((SEED + 3)) --target-bytes 3113851289 "${ANNEAL_DIST_ARGS[@]}" \
+      --output "$DATA_DIR/clean/anneal_distilled_mix.fdoc"
+
+    "$FLINT_BIN" tokenizer encode --model "$TOK_MODEL" --threads "$THREADS" \
+      --input "$DATA_DIR/clean/anneal_distilled_mix.fdoc" \
+      --output "$DATA_DIR/tokenized/anneal_distilled.fbin"
+  fi
 else
   MIX_ARGS=(
     --source "en_fineweb_edu:$DATA_DIR/clean/en_fineweb_edu.dedup.fdoc:0.35"

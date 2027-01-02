@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "2.2.0",
   "project": "FlintLM",
   "repository": "https://github.com/kittors/flint-lm",
   "reproducibility": {
@@ -52,7 +52,10 @@
         "wikitext2_bytes_per_tok": 3.561,
         "pretrain_125m_bytes_per_tok": 4.251,
         "pretrain_320m_bytes_per_tok": 4.006,
-        "anneal_hq_bytes_per_tok": 4.192
+        "pretrain_320m_full_bytes_per_tok": 3.912,
+        "anneal_hq_bytes_per_tok": 4.192,
+        "anneal_hq_v2_bytes_per_tok": 3.830,
+        "anneal_distilled_bytes_per_tok": 3.801
       },
       "lossless_roundtrip_verified": true
     },
@@ -89,7 +92,7 @@
         "license": "ODC-BY-1.0",
         "format": "parquet (SNAPPY)",
         "text_field": "text",
-        "presets": ["320m"],
+        "presets": ["320m (shards 000..001)", "320m-full (shards 000..003)"],
         "files": [
           {
             "path": "raw/en_fineweb_edu/000_00000.parquet",
@@ -102,6 +105,18 @@
             "url": "https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu/resolve/main/sample/10BT/001_00000.parquet",
             "bytes": 2152222432,
             "sha256": "3fcf2dc69cd52503986276d3d2d26a8c356d0f2ea28a0de4fdbda8cf87755693"
+          },
+          {
+            "path": "raw/en_fineweb_edu/002_00000.parquet",
+            "url": "https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu/resolve/main/sample/10BT/002_00000.parquet",
+            "bytes": 2151796315,
+            "sha256": "547ae182d132c9f06b6ce63149567208ea9f57630bfd9b1a2938e504f0c9ebd7"
+          },
+          {
+            "path": "raw/en_fineweb_edu/003_00000.parquet",
+            "url": "https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu/resolve/main/sample/10BT/003_00000.parquet",
+            "bytes": 2152437524,
+            "sha256": "22184e6eb25759ddd97783751ffc73e1705dfa2542e630dae1f2a8bac8ee6ddb"
           }
         ],
         "funnel_stats": {
@@ -117,6 +132,20 @@
           "final_bytes": 6842415592,
           "clean_mb_s": 220.46,
           "dedup_mb_s": 221.21
+        },
+        "funnel_stats_320m_full_4shards": {
+          "input_docs": 2916000,
+          "input_bytes": 13901488769,
+          "clean_kept_docs": 2915189,
+          "clean_kept_bytes": 13795388447,
+          "pii_redactions": 60142,
+          "dedup_exact_dropped": 34198,
+          "dedup_simhash_dropped": 2740,
+          "decontam_dropped": 889,
+          "final_docs": 2877362,
+          "final_bytes": 13608743502,
+          "clean_mb_s": 229.98,
+          "dedup_mb_s": 209.09
         }
       },
       {
@@ -126,13 +155,25 @@
         "license": "ODC-BY-1.0",
         "format": "parquet (SNAPPY)",
         "text_field": "text",
-        "presets": ["125m", "320m", "anneal"],
+        "presets": ["125m (shard 0)", "320m (shard 0)", "320m-full (shards 0..2)", "anneal", "anneal_v2"],
         "files": [
           {
             "path": "raw/en_cosmopedia/train-00000.parquet",
             "url": "https://huggingface.co/datasets/HuggingFaceTB/smollm-corpus/resolve/main/cosmopedia-v2/train-00000-of-00104.parquet",
             "bytes": 1174424341,
             "sha256": "5a25721146377d6e7f288c244e991df93e672b8cc3e535fd4aac5da4cdb1491d"
+          },
+          {
+            "path": "raw/en_cosmopedia/train-00001.parquet",
+            "url": "https://huggingface.co/datasets/HuggingFaceTB/smollm-corpus/resolve/main/cosmopedia-v2/train-00001-of-00104.parquet",
+            "bytes": 1175620980,
+            "sha256": "6d7662f05a7652ce0075e5986bd69161943baf640c15b6ef720cfaef11c4ae60"
+          },
+          {
+            "path": "raw/en_cosmopedia/train-00002.parquet",
+            "url": "https://huggingface.co/datasets/HuggingFaceTB/smollm-corpus/resolve/main/cosmopedia-v2/train-00002-of-00104.parquet",
+            "bytes": 1177666049,
+            "sha256": "2c3ec2f6507548a1cea06b5d9da049ba885ff2610a39c5e63b9d3eda091eb5de"
           }
         ],
         "funnel_stats": {
@@ -148,6 +189,63 @@
           "final_bytes": 1390697043,
           "clean_mb_s": 246.42,
           "dedup_mb_s": 258.05
+        },
+        "funnel_stats_320m_full_3shards": {
+          "input_docs": 1128867,
+          "input_bytes": 4233319548,
+          "clean_kept_docs": 1121864,
+          "clean_kept_bytes": 4197891980,
+          "pii_redactions": 732,
+          "dedup_exact_dropped": 4957,
+          "dedup_simhash_dropped": 5233,
+          "decontam_dropped": 11,
+          "final_docs": 1111663,
+          "final_bytes": 4154246275,
+          "clean_mb_s": 242.61,
+          "dedup_mb_s": 245.26
+        }
+      },
+      {
+        "id": "en_wiki",
+        "name": "wikimedia/wikipedia (20231101.en shards 00000..00002)",
+        "language": "en",
+        "license": "CC-BY-SA-4.0",
+        "format": "parquet (SNAPPY)",
+        "text_field": "text",
+        "presets": ["320m-full", "anneal_v2"],
+        "files": [
+          {
+            "path": "raw/en_wiki/train-00000.parquet",
+            "url": "https://huggingface.co/datasets/wikimedia/wikipedia/resolve/main/20231101.en/train-00000-of-00041.parquet",
+            "bytes": 420296449,
+            "sha256": "382e7f6f09e488b24793a7f7cfc659879d5a22da2cf2efec6491665f0c019677"
+          },
+          {
+            "path": "raw/en_wiki/train-00001.parquet",
+            "url": "https://huggingface.co/datasets/wikimedia/wikipedia/resolve/main/20231101.en/train-00001-of-00041.parquet",
+            "bytes": 351448367,
+            "sha256": "6cd57a5825312ca966313d4a1b614690b5c4fb53cee9b124bc0e999977eb36cf"
+          },
+          {
+            "path": "raw/en_wiki/train-00002.parquet",
+            "url": "https://huggingface.co/datasets/wikimedia/wikipedia/resolve/main/20231101.en/train-00002-of-00041.parquet",
+            "bytes": 329024669,
+            "sha256": "b18674f163d4f106e43396fd58412a79b80a418c72bb728c20af439e7ca4d5b7"
+          }
+        ],
+        "funnel_stats": {
+          "input_docs": 468867,
+          "input_bytes": 1835431776,
+          "clean_kept_docs": 466281,
+          "clean_kept_bytes": 1829309574,
+          "pii_redactions": 126,
+          "dedup_exact_dropped": 15,
+          "dedup_simhash_dropped": 122,
+          "decontam_dropped": 875,
+          "final_docs": 465269,
+          "final_bytes": 1821948713,
+          "clean_mb_s": 226.60,
+          "dedup_mb_s": 220.16
         }
       },
       {
@@ -157,9 +255,9 @@
         "license": "Apache-2.0",
         "format": "parquet (SNAPPY)",
         "text_field": "text",
-        "presets": ["125m (000000..000059)", "320m (000000..000299)", "anneal"],
-        "url_pattern": "https://huggingface.co/datasets/opencsg/Fineweb-Edu-Chinese-V2.1/resolve/main/4_5/{000000..000299}.parquet",
-        "shard_count": 300,
+        "presets": ["125m (000000..000059)", "320m (000000..000299)", "320m-full (000000..000699)", "anneal", "anneal_v2"],
+        "url_pattern": "https://huggingface.co/datasets/opencsg/Fineweb-Edu-Chinese-V2.1/resolve/main/4_5/{000000..000699}.parquet",
+        "shard_count": 700,
         "boundary_checksums": [
           {
             "path": "raw/zh_fineweb_edu/000000.parquet",
@@ -170,6 +268,11 @@
             "path": "raw/zh_fineweb_edu/000299.parquet",
             "bytes": 9024216,
             "sha256": "dbafd43e9de0c6d66b61df28aa2fea8d9839e8f56b52a7f02aafa9f7a0e70f13"
+          },
+          {
+            "path": "raw/zh_fineweb_edu/000699.parquet",
+            "bytes": 9485492,
+            "sha256": "9b6e7b9ec60c4c78899f7256706d97964239254ff4dbed75a20eb55d43f45678"
           }
         ],
         "funnel_stats_125m_60shards": {
@@ -197,6 +300,81 @@
           "final_bytes": 4367984741,
           "clean_mb_s": 237.63,
           "dedup_mb_s": 178.09
+        },
+        "funnel_stats_320m_full_700shards": {
+          "input_docs": 1257857,
+          "input_bytes": 10615107640,
+          "clean_kept_docs": 1254498,
+          "clean_kept_bytes": 10530663288,
+          "pii_redactions": 25826,
+          "dedup_exact_dropped": 823,
+          "dedup_simhash_dropped": 52170,
+          "decontam_dropped": 1069,
+          "final_docs": 1200436,
+          "final_bytes": 9969216018,
+          "clean_mb_s": 235.77,
+          "dedup_mb_s": 189.31
+        }
+      },
+      {
+        "id": "zh_wiki",
+        "name": "wikimedia/wikipedia (20231101.zh full 6 shards)",
+        "language": "zh",
+        "license": "CC-BY-SA-4.0",
+        "format": "parquet (SNAPPY)",
+        "text_field": "text",
+        "presets": ["320m-full", "anneal_v2"],
+        "files": [
+          {
+            "path": "raw/zh_wiki/train-00000.parquet",
+            "url": "https://huggingface.co/datasets/wikimedia/wikipedia/resolve/main/20231101.zh/train-00000-of-00006.parquet",
+            "bytes": 587109027,
+            "sha256": "853ddf4a138c792ad7386d6de831788f96326c03e1e3349f7a315498392e8b56"
+          },
+          {
+            "path": "raw/zh_wiki/train-00001.parquet",
+            "url": "https://huggingface.co/datasets/wikimedia/wikipedia/resolve/main/20231101.zh/train-00001-of-00006.parquet",
+            "bytes": 263629009,
+            "sha256": "038b08e5aae38b5a1671794cee3fa0d4952c0d00fa0890a903d2de3f3fe5f703"
+          },
+          {
+            "path": "raw/zh_wiki/train-00002.parquet",
+            "url": "https://huggingface.co/datasets/wikimedia/wikipedia/resolve/main/20231101.zh/train-00002-of-00006.parquet",
+            "bytes": 126796358,
+            "sha256": "ec8f6c0dd1418b8fcd454278fb4f2bc7cd0ce8312f29c80b672533942601338f"
+          },
+          {
+            "path": "raw/zh_wiki/train-00003.parquet",
+            "url": "https://huggingface.co/datasets/wikimedia/wikipedia/resolve/main/20231101.zh/train-00003-of-00006.parquet",
+            "bytes": 262039932,
+            "sha256": "4884e4933fa91f46dc9bf711db8be07f368da59b8cfc2e00e895a65a3284cbb1"
+          },
+          {
+            "path": "raw/zh_wiki/train-00004.parquet",
+            "url": "https://huggingface.co/datasets/wikimedia/wikipedia/resolve/main/20231101.zh/train-00004-of-00006.parquet",
+            "bytes": 256719920,
+            "sha256": "415a5cd235a359a009c6bd6d488c3d9ee81ed3220b9f33fd04214558bc5150cd"
+          },
+          {
+            "path": "raw/zh_wiki/train-00005.parquet",
+            "url": "https://huggingface.co/datasets/wikimedia/wikipedia/resolve/main/20231101.zh/train-00005-of-00006.parquet",
+            "bytes": 224856014,
+            "sha256": "803ae27118b1daf9be4403b57b679b8ce065fbffdfdea0c33c517255c17478df"
+          }
+        ],
+        "funnel_stats": {
+          "input_docs": 1384748,
+          "input_bytes": 2625563451,
+          "clean_kept_docs": 1304399,
+          "clean_kept_bytes": 2551486327,
+          "pii_redactions": 343,
+          "dedup_exact_dropped": 721,
+          "dedup_simhash_dropped": 18556,
+          "decontam_dropped": 15,
+          "final_docs": 1285107,
+          "final_bytes": 2539682673,
+          "clean_mb_s": 295.06,
+          "dedup_mb_s": 178.32
         }
       },
       {
@@ -237,7 +415,7 @@
         "license": "Permissive Open-Source Code (per-repo MIT/BSD/Apache)",
         "format": "json.gz",
         "text_field": "content",
-        "presets": ["125m (shard 1)", "320m (shards 1..3)", "anneal"],
+        "presets": ["125m (shard 1)", "320m (shards 1..3)", "320m-full (shards 1..5)", "anneal", "anneal_v2"],
         "files": [
           {
             "path": "raw/code_parrot/file-000000000001.json.gz",
@@ -256,6 +434,18 @@
             "url": "https://huggingface.co/datasets/codeparrot/codeparrot-clean/resolve/main/file-000000000003.json.gz",
             "bytes": 246893081,
             "sha256": "ac36d12d37c1dc8ee8d3b8f0eae93966ae73482ef725615bb1a715802ddd4dd4"
+          },
+          {
+            "path": "raw/code_parrot/file-000000000004.json.gz",
+            "url": "https://huggingface.co/datasets/codeparrot/codeparrot-clean/resolve/main/file-000000000004.json.gz",
+            "bytes": 247262322,
+            "sha256": "fae6b44a24c1c35f15053a19a6b2b2af5cc9fb8bdaf0da409068a2a1f333f28e"
+          },
+          {
+            "path": "raw/code_parrot/file-000000000005.json.gz",
+            "url": "https://huggingface.co/datasets/codeparrot/codeparrot-clean/resolve/main/file-000000000005.json.gz",
+            "bytes": 247441622,
+            "sha256": "55b6989a41ae296337356153e6081c61484d0b6734b6905683823e7317d01c42"
           }
         ],
         "funnel_stats_320m_3shards": {
@@ -271,6 +461,20 @@
           "final_bytes": 1999068360,
           "clean_mb_s": 175.11,
           "dedup_mb_s": 261.51
+        },
+        "funnel_stats_320m_full_5shards": {
+          "input_docs": 500000,
+          "input_bytes": 5184835821,
+          "clean_kept_docs": 415151,
+          "clean_kept_bytes": 3548610347,
+          "pii_redactions": 0,
+          "dedup_exact_dropped": 4511,
+          "dedup_simhash_dropped": 15793,
+          "decontam_dropped": 0,
+          "final_docs": 394847,
+          "final_bytes": 3277829283,
+          "clean_mb_s": 182.68,
+          "dedup_mb_s": 290.32
         }
       }
     ],
@@ -392,11 +596,31 @@
         "name": "YeungNLP/firefly-train-1.1M (Curated Practical Summary/MRC/Rewrite/Translation + Sentiment JSON)",
         "language": "zh+json",
         "license": "Open-Source Community Dataset (YeungNLP/Firefly)",
-        "presets": ["320m_hq"],
+        "presets": ["320m_hq", "320m_v2"],
         "url": "https://huggingface.co/datasets/YeungNLP/firefly-train-1.1M/resolve/main/firefly-train-1.1M.jsonl",
         "bytes": 1171119212,
         "sha256": "31866264531f849b3eddd5a8bc51e6e611226425654188ac05c94fd283a658c7",
-        "selected_records": {"zh_practical": 18000, "sentiment_json": 3500}
+        "selected_records": {"zh_practical_hq": 18000, "sentiment_json_hq": 3500, "zh_practical_v2": 20000, "sentiment_json_v2": 2000}
+      },
+      {
+        "id": "code_alpaca_20k",
+        "name": "sahil2801/CodeAlpaca-20k (Clean Short Code Instructions)",
+        "language": "code+en",
+        "license": "Apache-2.0",
+        "presets": ["320m_v2"],
+        "url": "https://huggingface.co/datasets/sahil2801/CodeAlpaca-20k/resolve/main/code_alpaca_20k.json",
+        "bytes": 8057896,
+        "sha256": "58d136bb7ea8e4b7c5b6ef08831da905d0abfafeb56f8fa519083089dd6a210e"
+      },
+      {
+        "id": "python_code_18k",
+        "name": "iamtarun/python_code_instructions_18k_alpaca (Clean Python Snippets, Native C++ Parquet Reader)",
+        "language": "code+en",
+        "license": "Apache-2.0",
+        "presets": ["320m_v2"],
+        "url": "https://huggingface.co/datasets/iamtarun/python_code_instructions_18k_alpaca/resolve/main/data/train-00000-of-00001-8b6e212f3e1ece96.parquet",
+        "bytes": 11357076,
+        "sha256": "bbc6fa528fcc17a845e863da8652bc02c2523373cd8cc0b9af1ffb374e9ae378"
       }
     ],
     "dpo": [
@@ -490,6 +714,43 @@
       }
     ]
   },
+  "distillation_recipe": {
+    "description": "Optional open-weights teacher distillation recipe (Phase 2.2) built with 100% pure C++20 flint distill + flint data gen-distill-seeds. Pure open-source baseline outputs (pretrain_320m_full.fbin, anneal_hq_v2.fbin, sft_320m_v2_open.jsonl) remain independently reproducible without any teacher API.",
+    "teacher_model": "Qwen4-35B (local OpenAI-compatible endpoint, reasoning_effort='none', strict <think>...</think> C++ stripping)",
+    "seed_generation_cmd": "flint data gen-distill-seeds --num-textbook 6000 --num-sft 6000 --seed 42 (reservoir-sampled strictly from cleaned & 13-gram decontaminated ZH/EN Wikipedia, ZH/EN FineWeb-Edu, and InstructIE)",
+    "sft_distill_composition": {
+      "total_prompts": 6000,
+      "qa_zh": 1500,
+      "summary_zh": 1200,
+      "json_extract_flat": 960,
+      "non_json_boundary": 840,
+      "qa_en": 780,
+      "code": 720,
+      "raw_output_path": "distill/distill_sft_qwen4.jsonl",
+      "raw_output_bytes": 13499042,
+      "raw_output_sha256": "271362f9ea29fc392e3e59e09c1b83f1f42c95993ded4a87a61cc145276d6809",
+      "post_filter_unique_kept": 5796,
+      "upsample_repeat": 2,
+      "fused_records": 11592,
+      "quality_gates": "Zero <think> tags; flat-KV-only RFC-8259 enforcement on json_extract (rejected 192 nested objects); strict non-brace/non-bracket prose enforcement on non_json_boundary"
+    },
+    "textbook_distill_composition": {
+      "total_prompts": 6000,
+      "zh_textbook_prompts": 3000,
+      "en_textbook_prompts": 3000,
+      "raw_output_path": "distill/distill_textbook_qwen4.jsonl",
+      "raw_output_bytes": 30159218,
+      "raw_output_sha256": "a1741871dede5ce9b22e84e6cb55584a7840f5e57c97f4f2b594a861797a429c",
+      "unique_clean_docs": 5999,
+      "unique_clean_bytes": 12587845,
+      "decontam_13gram_hits": 0,
+      "dedup_exact_or_simhash_hits": 0,
+      "think_tags": 0,
+      "anneal_upsample_repeat": 4,
+      "fused_docs": 23996,
+      "fused_bytes": 50351380
+    }
+  },
   "packaged_outputs": {
     "pretrain_125m_train": {
       "path": "tokenized/pretrain_125m_train.fbin",
@@ -528,6 +789,38 @@
       },
       "sha256": "2cb2a83230d1ca15d0f6306104c9cd4f32a5e182dc9ee89afb956bca66ac9f1e"
     },
+    "pretrain_320m_full": {
+      "path": "tokenized/pretrain_320m_full.fbin",
+      "docs": 7760319,
+      "tokens": 9349391611,
+      "bytes_on_disk": 18698783286,
+      "size_gib": 17.41,
+      "compression_bytes_per_tok": 3.912,
+      "encode_throughput_20c_mb_s": 231.03,
+      "domain_mix_bytes_pct": {
+        "en_fineweb_edu": 37.2,
+        "zh_fineweb_edu": 27.3,
+        "en_cosmopedia": 11.4,
+        "code_parrot": 9.0,
+        "zh_wiki": 6.9,
+        "en_wiki": 5.0,
+        "zh_skypile": 3.3
+      },
+      "total_funnel_summary": {
+        "raw_docs": 8124889,
+        "raw_bytes": 39719600596,
+        "after_clean_docs": 7944030,
+        "after_clean_bytes": 37770539296,
+        "clean_dropped_docs": 180859,
+        "clean_pii_redactions": 96301,
+        "dedup_exact_dropped": 83395,
+        "dedup_simhash_dropped": 97422,
+        "decontam_13gram_dropped": 2894,
+        "final_docs": 7760319,
+        "final_bytes_excl_nul": 36566660846
+      },
+      "sha256": "469f25a5df675b42aa58c6742ecd68a6b727123624c5bf18bf2a04aa847050a0"
+    },
     "anneal_hq": {
       "path": "tokenized/anneal_hq.fbin",
       "docs": 390884,
@@ -536,6 +829,41 @@
       "compression_bytes_per_tok": 4.192,
       "domain_mix_bytes_pct": {"en_cosmopedia": 42.0, "zh_fineweb_edu": 43.0, "code_parrot": 15.0},
       "sha256": "f344a202390f6064c8683320a0e16633912c3b79b60a82472c6c39a38bf650e4"
+    },
+    "anneal_hq_v2": {
+      "path": "tokenized/anneal_hq_v2.fbin",
+      "docs": 714433,
+      "tokens": 813195929,
+      "bytes_on_disk": 1626391922,
+      "size_gib": 1.51,
+      "compression_bytes_per_tok": 3.830,
+      "encode_throughput_20c_mb_s": 221.81,
+      "domain_mix_bytes_pct": {
+        "en_cosmopedia": 32.0,
+        "zh_fineweb_edu": 32.0,
+        "en_wiki": 12.0,
+        "zh_wiki": 12.0,
+        "code_parrot": 12.0
+      },
+      "sha256": "0edc760e3e6565a1e31b8d41a0a24a3e1087be41ffbcd631230b2924e4670865"
+    },
+    "anneal_distilled": {
+      "path": "tokenized/anneal_distilled.fbin",
+      "docs": 666105,
+      "tokens": 750776353,
+      "bytes_on_disk": 1501552770,
+      "size_gib": 1.40,
+      "compression_bytes_per_tok": 3.801,
+      "encode_throughput_12c_mb_s": 157.84,
+      "domain_mix_bytes_pct": {
+        "en_cosmopedia": 30.6,
+        "zh_fineweb_edu": 30.6,
+        "code_parrot": 13.1,
+        "en_wiki": 12.0,
+        "zh_wiki": 12.0,
+        "distill_textbook_4x": 1.8
+      },
+      "sha256": "10970b446384eb44f94b742f85b796ba496d24d9cbf6dbfe113bd71f4d43dcfe"
     },
     "sft_train": {
       "path": "sft/clean/sft_train.jsonl",
@@ -564,6 +892,63 @@
         "slimorca_en_concise": 18000
       },
       "sha256": "e999c6c40fdac5eef81950e2a58c94925c5428e30ed818080e7be41f92873734"
+    },
+    "sft_320m_v2_open": {
+      "path": "sft/clean/sft_320m_v2_open.jsonl",
+      "records": 81834,
+      "turns": 179020,
+      "bytes": 78302490,
+      "size_mib": 74.68,
+      "strict_flat_kv_json_records": 9500,
+      "strict_flat_json_share_pct": 11.6,
+      "nested_or_malformed_json_audit": {
+        "nested_obj": 0,
+        "nested_obj_array": 0,
+        "malformed_brace": 0,
+        "int_bio_array": 0,
+        "space_bio_seq": 0,
+        "think_tags": 0
+      },
+      "filtered_out": {"quality_or_length_or_refusal": 13918, "nested_or_pseudo_json_or_bio": 1359, "dedup": 654},
+      "composition": {
+        "coig_cqia_zh": 24334,
+        "firefly_zh_practical": 20000,
+        "code_alpaca_and_python18k": 11000,
+        "slimorca_en_concise": 17000,
+        "firefly_sentiment_flat_json": 2000,
+        "instructie_zh_flat_json": 4200,
+        "instructie_en_flat_json": 3300
+      },
+      "sha256": "5a972a77230c98ee2be4f85ba8373bd8958989b6c964cf962cc02b53def51d20"
+    },
+    "sft_320m_v2_distilled": {
+      "path": "sft/clean/sft_320m_v2_distilled.jsonl",
+      "records": 93426,
+      "turns": 202204,
+      "bytes": 91355106,
+      "size_mib": 87.12,
+      "strict_flat_kv_json_records": 11036,
+      "strict_flat_json_share_pct": 11.8,
+      "nested_or_malformed_json_audit": {
+        "nested_obj": 0,
+        "nested_obj_array": 0,
+        "malformed_brace": 0,
+        "int_bio_array": 0,
+        "space_bio_seq": 0,
+        "think_tags": 0
+      },
+      "filtered_out": {"quality_or_length_or_refusal": 13921, "nested_or_pseudo_json_or_bio": 1556, "dedup": 658},
+      "composition": {
+        "coig_cqia_zh": 24334,
+        "firefly_zh_practical": 20000,
+        "code_alpaca_and_python18k": 11000,
+        "slimorca_en_concise": 17000,
+        "firefly_sentiment_flat_json": 2000,
+        "instructie_zh_flat_json": 4200,
+        "instructie_en_flat_json": 3300,
+        "qwen4_distilled_2x": 11592
+      },
+      "sha256": "42c3227780afdc613a44fa66c73c5aa31e31d7f0384b334ac53a036e824e93f5"
     },
     "dpo_train": {
       "path": "dpo/clean/dpo_train.jsonl",

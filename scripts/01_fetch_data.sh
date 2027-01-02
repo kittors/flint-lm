@@ -8,6 +8,7 @@
 # Usage:
 #   ./scripts/01_fetch_data.sh --preset 125m --data-dir /path/to/flint-lm-data
 #   ./scripts/01_fetch_data.sh --preset 320m --data-dir /path/to/flint-lm-data
+#   ./scripts/01_fetch_data.sh --preset 320m-full --data-dir /path/to/flint-lm-data
 #
 # Environment:
 #   HF_ENDPOINT : Defaults to https://huggingface.co (set https://hf-mirror.com
@@ -47,9 +48,9 @@ if [[ -z "${HF_ENDPOINT:-}" ]]; then
 fi
 export HF_ENDPOINT
 
-mkdir -p "$DATA_DIR/raw"/{en_cosmopedia,en_fineweb_edu,en_val_c4,zh_fineweb_edu,zh_fineweb_edu_val,zh_skypile,code_parrot} \
+mkdir -p "$DATA_DIR/raw"/{en_cosmopedia,en_fineweb_edu,en_wiki,en_val_c4,zh_fineweb_edu,zh_fineweb_edu_val,zh_wiki,zh_skypile,code_parrot} \
          "$DATA_DIR/sft/raw" "$DATA_DIR/dpo/raw" "$DATA_DIR/eval/raw/ceval" \
-         "$DATA_DIR"/{clean,tokenized,tokenizer,manifests}
+         "$DATA_DIR"/{clean,tokenized,tokenizer,manifests,distill}
 
 dl() {
   local url="$1"
@@ -129,7 +130,7 @@ seq 0 59 | xargs -P "$JOBS" -I {} bash -c \
   "i=\$(printf '%06d' {}); dl \"$HF_ENDPOINT/datasets/opencsg/Fineweb-Edu-Chinese-V2.1/resolve/main/4_5/\${i}.parquet\" \"$DATA_DIR/raw/zh_fineweb_edu/\${i}.parquet\""
 wait
 
-if [[ "$PRESET" == "320m" || "$PRESET" == "all" ]]; then
+if [[ "$PRESET" == "320m" || "$PRESET" == "320m-full" || "$PRESET" == "all" ]]; then
   echo "=== [6/6] Pretraining Wave 2 (Flint-320M: FineWeb-Edu 10BT + Zh-Edu 60..299 + SkyPile + CodeParrot 2..3) ==="
   dl "$HF_ENDPOINT/datasets/HuggingFaceFW/fineweb-edu/resolve/main/sample/10BT/000_00000.parquet" \
      "$DATA_DIR/raw/en_fineweb_edu/000_00000.parquet" &
@@ -144,7 +145,7 @@ if [[ "$PRESET" == "320m" || "$PRESET" == "all" ]]; then
   seq 60 299 | xargs -P "$JOBS" -I {} bash -c \
     "i=\$(printf '%06d' {}); dl \"$HF_ENDPOINT/datasets/opencsg/Fineweb-Edu-Chinese-V2.1/resolve/main/4_5/\${i}.parquet\" \"$DATA_DIR/raw/zh_fineweb_edu/\${i}.parquet\"" &
 
-  echo "=== [6b/6] High-Density 320M Bilingual SFT & Strict JSON Schema Datasets ==="
+  echo "=== [6b/6] High-Density 320M Bilingual SFT & Code/JSON Datasets ==="
   dl "$HF_ENDPOINT/datasets/ChristianAzinn/json-training/resolve/main/json-training.json" \
      "$DATA_DIR/sft/raw/json_training_1.json" &
   dl "$HF_ENDPOINT/datasets/ChristianAzinn/json-training/resolve/main/json-training-2.json" \
@@ -155,6 +156,38 @@ if [[ "$PRESET" == "320m" || "$PRESET" == "all" ]]; then
      "$DATA_DIR/sft/raw/instructie_en.json" &
   dl "$HF_ENDPOINT/datasets/YeungNLP/firefly-train-1.1M/resolve/main/firefly-train-1.1M.jsonl" \
      "$DATA_DIR/sft/raw/firefly_1.1m.jsonl" &
+  dl "$HF_ENDPOINT/datasets/sahil2801/CodeAlpaca-20k/resolve/main/code_alpaca_20k.json" \
+     "$DATA_DIR/sft/raw/code_alpaca_20k.json" &
+  dl "$HF_ENDPOINT/datasets/iamtarun/python_code_instructions_18k_alpaca/resolve/main/data/train-00000-of-00001-8b6e212f3e1ece96.parquet" \
+     "$DATA_DIR/sft/raw/python_code_18k.parquet" &
+  wait
+fi
+
+if [[ "$PRESET" == "320m-full" || "$PRESET" == "all" ]]; then
+  echo "=== [7/7] Pretraining Wave 3 (Chinchilla 7.5B+ Full Pool: Wikipedia ZH/EN + FineWeb-Edu 002..003 + Cosmopedia 1..2 + Zh-Edu 300..699 + CodeParrot 4..5) ==="
+  for i in 0 1 2 3 4 5; do
+    dl "$HF_ENDPOINT/datasets/wikimedia/wikipedia/resolve/main/20231101.zh/train-0000${i}-of-00006.parquet" \
+       "$DATA_DIR/raw/zh_wiki/train-0000${i}.parquet" &
+  done
+  for i in 0 1 2; do
+    dl "$HF_ENDPOINT/datasets/wikimedia/wikipedia/resolve/main/20231101.en/train-0000${i}-of-00041.parquet" \
+       "$DATA_DIR/raw/en_wiki/train-0000${i}.parquet" &
+  done
+  wait
+  dl "$HF_ENDPOINT/datasets/HuggingFaceFW/fineweb-edu/resolve/main/sample/10BT/002_00000.parquet" \
+     "$DATA_DIR/raw/en_fineweb_edu/002_00000.parquet" &
+  dl "$HF_ENDPOINT/datasets/HuggingFaceFW/fineweb-edu/resolve/main/sample/10BT/003_00000.parquet" \
+     "$DATA_DIR/raw/en_fineweb_edu/003_00000.parquet" &
+  dl "$HF_ENDPOINT/datasets/HuggingFaceTB/smollm-corpus/resolve/main/cosmopedia-v2/train-00001-of-00104.parquet" \
+     "$DATA_DIR/raw/en_cosmopedia/train-00001.parquet" &
+  dl "$HF_ENDPOINT/datasets/HuggingFaceTB/smollm-corpus/resolve/main/cosmopedia-v2/train-00002-of-00104.parquet" \
+     "$DATA_DIR/raw/en_cosmopedia/train-00002.parquet" &
+  dl "$HF_ENDPOINT/datasets/codeparrot/codeparrot-clean/resolve/main/file-000000000004.json.gz" \
+     "$DATA_DIR/raw/code_parrot/file-000000000004.json.gz" &
+  dl "$HF_ENDPOINT/datasets/codeparrot/codeparrot-clean/resolve/main/file-000000000005.json.gz" \
+     "$DATA_DIR/raw/code_parrot/file-000000000005.json.gz" &
+  seq 300 699 | xargs -P "$JOBS" -I {} bash -c \
+    "i=\$(printf '%06d' {}); dl \"$HF_ENDPOINT/datasets/opencsg/Fineweb-Edu-Chinese-V2.1/resolve/main/4_5/\${i}.parquet\" \"$DATA_DIR/raw/zh_fineweb_edu/\${i}.parquet\"" &
   wait
 fi
 
