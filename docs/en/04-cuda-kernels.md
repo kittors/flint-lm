@@ -78,15 +78,9 @@ Materializing the $[T, T]$ attention score matrix $S = QK^\top / \sqrt{d_h}$ req
 $$m_{\text{new}} = \max(m_{\text{old}}, m_{\text{tile}}), \qquad \alpha = e^{m_{\text{old}} - m_{\text{new}}}, \qquad P = e^{S_{\text{tile}} - m_{\text{new}}}$$
 $$\ell_{\text{new}} = \alpha \ell_{\text{old}} + \sum_j P_j, \qquad O_{\text{new}} = \alpha O_{\text{old}} + P V_{\text{tile}}$$
 
-```mermaid
-flowchart LR
-    Q["Q Tile [64, 64] (Pinned in Registers via ldmatrix.x4)"] --> S["PTX mma.m16n8k16: S = Q @ K^T (0 smem write)"]
-    K["Double-Buf K/V (cp.async -> 32 KiB XOR-Swizzle Smem)"] --> S
-    S --> SM["In-Register Online Softmax -> BF16 P Frags (0 smem_SP)"]
-    K --> PV["ldmatrix.x4.trans V -> PTX mma O += P @ V (Pinned O Regs)"]
-    SM --> PV
-    PV --> OUT["Final Normalize O / l -> Global Out & FP32 LSE (3 blk/SM)"]
-```
+<p align="center">
+  <img src="../assets/flow_04_flashattn_v3_en.svg" alt="Diagram 4.1: FlashAttention-2 v3 Full Register-Resident PTX mma.m16n8k16 Hardware Datapath" width="100%"/>
+</p>
 
 #### Three-Generation Evolution Driven by Real `nsys` Profiles (v1 → v2 → v3)
 1. **v1 → v2 (`19.5 → 56.7 TFLOPS` Bwd)**: Our first `nsys` profile on `kzhy` revealed **71.3% of step time** inside FlashAttention-2 v1 due to GQA `n_kv_heads = 2` wave tailing and shared-memory transposes. v2 redesigned all three kernels into a 4-Warp register-resident WMMA pipeline (`0 B spill`, `0 atomicAdd`), accelerating `T=2048` backward by **`2.91–3.84×`**.

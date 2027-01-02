@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 356" width="1120" height="356" role="img" aria-label="24-Core Pure C++20 Parsing, Cleaning, 3-Tier Dedup &amp; Mixing Pipeline">
+  <title>24-Core Pure C++20 Parsing, Cleaning, 3-Tier Dedup &amp; Mixing Pipeline</title>
+  <defs>
+    <pattern id="hatch-accent" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#FDF3EF"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#B83B17" stroke-width="1.15" stroke-opacity="0.22"/>
+    </pattern>
+    <pattern id="hatch-blue" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#EFF5FA"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#1F4E79" stroke-width="1.15" stroke-opacity="0.22"/>
+    </pattern>
+    <pattern id="hatch-pine" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+      <rect width="6" height="6" fill="#EFF7F2"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#265D43" stroke-width="1.15" stroke-opacity="0.22"/>
+    </pattern>
+    <pattern id="hatch-indigo" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+      <rect width="6" height="6" fill="#F3F1FA"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#4A3F78" stroke-width="1.15" stroke-opacity="0.22"/>
+    </pattern>
+    <pattern id="hatch-ochre" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#FCF6E8"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#8C6516" stroke-width="1.15" stroke-opacity="0.22"/>
+    </pattern>
+    <pattern id="hatch-slate" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#F7F5F0"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#6B7280" stroke-width="1.0" stroke-opacity="0.18"/>
+    </pattern>
+    <marker id="arr-k" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#374151"/>
+    </marker>
+    <marker id="arr-accent" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#B83B17"/>
+    </marker>
+    <marker id="arr-blue" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#1F4E79"/>
+    </marker>
+    <marker id="arr-pine" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#265D43"/>
+    </marker>
+    <marker id="arr-indigo" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#4A3F78"/>
+    </marker>
+    <marker id="arr-ochre" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#8C6516"/>
+    </marker>
+  </defs>
+  <style>
+    text {
+      font-family: "Source Sans 3", -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Helvetica Neue", Arial, sans-serif;
+      fill: #16191D;
+    }
+    .hd-kicker { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 9.8px; font-weight: 600; fill: #B83B17; letter-spacing: 0.06em; }
+    .hd-title  { font-size: 13.8px; font-weight: 700; fill: #16191D; }
+    .hd-meta   { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 9.6px; fill: #58606B; }
+    .grp-lbl   { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 9.3px; font-weight: 600; fill: #58606B; letter-spacing: 0.04em; }
+    .node-tag  { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 8.8px; font-weight: 700; letter-spacing: 0.03em; }
+    .node-h    { font-size: 11.4px; font-weight: 700; fill: #16191D; }
+    .node-sub  { font-size: 9.8px; fill: #4B5563; }
+    .node-code { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 9.1px; fill: #374151; }
+    .edge-lbl  { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 9.0px; font-weight: 700; }
+    .foot-note { font-family: "Source Serif 4", "Songti SC", Georgia, serif; font-size: 10.4px; fill: #4B5563; }
+    .foot-b    { font-family: "Source Serif 4", "Songti SC", Georgia, serif; font-size: 10.4px; font-weight: 700; fill: #16191D; }
+  </style>
+  <rect x="0.5" y="0.5" width="1119" height="355" rx="3" fill="#FFFFFF" stroke="#D5CFC4" stroke-width="1"/>
+  <rect x="1" y="1" width="1118" height="42" rx="2" fill="#FAF8F4"/>
+  <line x1="1" y1="43" x2="1119" y2="43" stroke="#E6E1D7" stroke-width="1"/>
+  <text x="20" y="19" class="hd-kicker">CH.02 · ZERO-PYTHON CORPUS ENGINE</text>
+  <text x="20" y="35" class="hd-title">24-Core Pure C++20 Parsing, Cleaning, 3-Tier Dedup &amp; Mixing Pipeline</text>
+  <text x="1100" y="27" text-anchor="end" class="hd-meta">9.35B tokens packed · 230–295 MB/s clean · 0 external libs</text>
+  <rect x="24" y="66" width="306" height="92" rx="3" fill="#F7F5F0" stroke="#374151" stroke-width="1.2"/>
+  <rect x="24.6" y="66.6" width="304.8" height="3.2" rx="1.5" fill="#374151"/>
+  <text x="35" y="83" class="node-tag" fill="#374151">INPUT SHARDS</text>
+  <text x="35" y="99" class="node-h">Multi-Format Raw Corpora</text>
+  <text x="35" y="114.0" class="node-code">Parquet · JSONL · ZIP · GZ · ZST</text>
+  <text x="35" y="127.5" class="node-sub">FineWeb-Edu · Cosmopedia · Wiki · Code</text>
+  <path d="M 330 112 L 372 112" fill="none" stroke="#1F4E79" stroke-width="1.45" marker-end="url(#arr-blue)"/>
+  <rect x="374" y="66" width="336" height="92" rx="3" fill="#EFF5FA" stroke="#1F4E79" stroke-width="1.2"/>
+  <rect x="374.6" y="66.6" width="334.8" height="3.2" rx="1.5" fill="#1F4E79"/>
+  <text x="385" y="83" class="node-tag" fill="#1F4E79">NATIVE PARSER</text>
+  <text x="385" y="99" class="node-h">format_readers.cpp</text>
+  <text x="385" y="114.0" class="node-code">Thrift Compact + Snappy + RFC-8259 JSON</text>
+  <text x="385" y="127.5" class="node-sub">Streaming zero-copy reader (0 PyArrow)</text>
+  <path d="M 710 112 L 752 112" fill="none" stroke="#1F4E79" stroke-width="1.45" marker-end="url(#arr-blue)"/>
+  <rect x="754" y="66" width="342" height="92" rx="3" fill="url(#hatch-ochre)" stroke="#8C6516" stroke-width="1.2"/>
+  <rect x="754.6" y="66.6" width="340.8" height="3.2" rx="1.5" fill="#8C6516"/>
+  <text x="765" y="83" class="node-tag" fill="#8C6516">STAGE 1 · CLEAN</text>
+  <text x="765" y="99" class="node-h">cleaner.cpp (24-Core Parallel)</text>
+  <text x="765" y="114.0" class="node-code">UTF-8 repair · ratio/entropy · boilerplate</text>
+  <text x="765" y="127.5" class="node-sub">Inline PII redaction (email/phone/ID)</text>
+  <path d="M 925 158 L 925 178 L 154 178 L 154 206" fill="none" stroke="#B83B17" stroke-width="1.45" marker-end="url(#arr-accent)"/>
+  <rect x="24" y="190" width="774" height="120" rx="3" fill="#FFFBF9" stroke="#B83B17" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="4,3"/>
+  <text x="34" y="205" class="grp-lbl" fill="#B83B17">STAGE 2 · TWO-PHASE DEDUPLICATION &amp; BENCHMARK DECONTAMINATION</text>
+  <rect x="38" y="212" width="228" height="86" rx="3" fill="#FDF3EF" stroke="#B83B17" stroke-width="1.2"/>
+  <rect x="38.6" y="212.6" width="226.8" height="3.2" rx="1.5" fill="#B83B17"/>
+  <text x="49" y="229" class="node-tag" fill="#B83B17">2A · EXACT</text>
+  <text x="49" y="245" class="node-h">128-bit SplitMix Hash</text>
+  <text x="49" y="260.0" class="node-code">Norm-text flat hash set</text>
+  <text x="49" y="273.5" class="node-sub">Drops verbatim duplicates</text>
+  <path d="M 266 255 L 296 255" fill="none" stroke="#B83B17" stroke-width="1.45" marker-end="url(#arr-accent)"/>
+  <rect x="298" y="212" width="236" height="86" rx="3" fill="#FDF3EF" stroke="#B83B17" stroke-width="1.2"/>
+  <rect x="298.6" y="212.6" width="234.8" height="3.2" rx="1.5" fill="#B83B17"/>
+  <text x="309" y="229" class="node-tag" fill="#B83B17">2B · NEAR-DUP</text>
+  <text x="309" y="245" class="node-h">64-bit SimHash + LSH</text>
+  <text x="309" y="260.0" class="node-code">4×16-bit bands · Hamming ≤ 3</text>
+  <text x="309" y="273.5" class="node-sub">Catches template/mirror copies</text>
+  <path d="M 534 255 L 564 255" fill="none" stroke="#B83B17" stroke-width="1.45" marker-end="url(#arr-accent)"/>
+  <rect x="566" y="212" width="218" height="86" rx="3" fill="url(#hatch-indigo)" stroke="#4A3F78" stroke-width="1.2"/>
+  <rect x="566.6" y="212.6" width="216.8" height="3.2" rx="1.5" fill="#4A3F78"/>
+  <text x="577" y="229" class="node-tag" fill="#4A3F78">2C · DECONTAM</text>
+  <text x="577" y="245" class="node-h">13-gram Eval Filter</text>
+  <text x="577" y="260.0" class="node-code">1.27M indexed eval 13-grams</text>
+  <text x="577" y="273.5" class="node-sub">Blocks WT2/HS/PIQA/ARC/CEval</text>
+  <path d="M 784 255 L 824 255" fill="none" stroke="#265D43" stroke-width="1.55" marker-end="url(#arr-pine)"/>
+  <rect x="826" y="204" width="270" height="98" rx="3" fill="url(#hatch-pine)" stroke="#265D43" stroke-width="1.2"/>
+  <rect x="826.6" y="204.6" width="268.8" height="3.2" rx="1.5" fill="#265D43"/>
+  <text x="837" y="221" class="node-tag" fill="#265D43">STAGE 3 · MIX &amp; PACK</text>
+  <text x="837" y="237" class="node-h">Seeded Mixer → .fdoc</text>
+  <text x="837" y="252.0" class="node-code">EN 53.5% / ZH 37.5% / Code 9.0%</text>
+  <text x="837" y="265.5" class="node-sub">Zero-repeat sharded .fdoc</text>
+  <text x="837" y="279.0" class="node-sub">Feeds 32K BPE → .fbin (mmap)</text>
+  <line x1="20" y1="326" x2="1100" y2="326" stroke="#E6E1D7" stroke-width="0.9"/>
+  <text x="20" y="344" class="foot-note"><tspan class="foot-b">Diagram 2.1:</tspan> Zero-Python C++20 corpus pipeline (src/data/). On Wave 3, 8.12M raw documents (36.99 GiB) are refined into 7.76M decontaminated documents (34.06 GiB / 9.35B tokens).</text>
+</svg>

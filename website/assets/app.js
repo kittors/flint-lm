@@ -369,30 +369,51 @@
     const isDark = theme === "dark";
     window.mermaid.initialize({
       startOnLoad: false,
+      securityLevel: "loose",
       theme: "base",
+      flowchart: {
+        useMaxWidth: true,
+        htmlLabels: true,
+        curve: "basis",
+        padding: 18,
+        nodeSpacing: 36,
+        rankSpacing: 44,
+        diagramPadding: 14,
+      },
       themeVariables: isDark
         ? {
             background: "#161B24",
-            primaryColor: "#1E2633",
-            primaryTextColor: "#E6EDF3",
-            primaryBorderColor: "#4B5B73",
-            lineColor: "#8B95A5",
-            secondaryColor: "#241D1B",
-            tertiaryColor: "#15241D",
-            fontFamily: "Source Sans 3, PingFang SC, sans-serif",
+            primaryColor: "#1D2432",
+            primaryTextColor: "#EEF2F6",
+            primaryBorderColor: "#5C6F8C",
+            lineColor: "#8B9BB2",
+            secondaryColor: "#291D1A",
+            tertiaryColor: "#16261E",
+            edgeLabelBackground: "#161B24",
+            clusterBkg: "#121720",
+            clusterBorder: "#344156",
+            fontFamily: "'Source Sans 3', -apple-system, 'PingFang SC', 'Noto Sans SC', sans-serif",
             fontSize: "13px",
           }
         : {
             background: "#F5F2EC",
             primaryColor: "#FFFFFF",
             primaryTextColor: "#16191D",
-            primaryBorderColor: "#374151",
-            lineColor: "#374151",
-            secondaryColor: "#FBF2EF",
-            tertiaryColor: "#EFF6F1",
-            fontFamily: "Source Sans 3, PingFang SC, sans-serif",
+            primaryBorderColor: "#1F4E79",
+            lineColor: "#4B5563",
+            secondaryColor: "#FDF3EF",
+            tertiaryColor: "#EFF7F2",
+            edgeLabelBackground: "#F5F2EC",
+            clusterBkg: "#FAF8F4",
+            clusterBorder: "#D5CFC4",
+            fontFamily: "'Source Sans 3', -apple-system, 'PingFang SC', 'Noto Sans SC', sans-serif",
             fontSize: "13px",
           },
+      themeCSS: `
+        .node rect, .node polygon { rx: 4px; ry: 4px; stroke-width: 1.3px; }
+        .edgeLabel rect { rx: 3px; ry: 3px; opacity: 0.96; }
+        .nodeLabel, .edgeLabel { padding: 2px 4px; }
+      `,
     });
     mermaidSources.forEach(({ el, code }, idx) => {
       el.removeAttribute("data-processed");

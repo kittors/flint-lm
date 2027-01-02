@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 396" width="1120" height="396" role="img" aria-label="Post-Training Alignment: ChatML SFT, Single-Arena Anti-Drift DPO &amp; C++20 Distillation">
+  <title>Post-Training Alignment: ChatML SFT, Single-Arena Anti-Drift DPO &amp; C++20 Distillation</title>
+  <defs>
+    <pattern id="hatch-accent" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#FDF3EF"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#B83B17" stroke-width="1.15" stroke-opacity="0.22"/>
+    </pattern>
+    <pattern id="hatch-blue" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#EFF5FA"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#1F4E79" stroke-width="1.15" stroke-opacity="0.22"/>
+    </pattern>
+    <pattern id="hatch-pine" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+      <rect width="6" height="6" fill="#EFF7F2"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#265D43" stroke-width="1.15" stroke-opacity="0.22"/>
+    </pattern>
+    <pattern id="hatch-indigo" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+      <rect width="6" height="6" fill="#F3F1FA"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#4A3F78" stroke-width="1.15" stroke-opacity="0.22"/>
+    </pattern>
+    <pattern id="hatch-ochre" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#FCF6E8"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#8C6516" stroke-width="1.15" stroke-opacity="0.22"/>
+    </pattern>
+    <pattern id="hatch-slate" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#F7F5F0"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#6B7280" stroke-width="1.0" stroke-opacity="0.18"/>
+    </pattern>
+    <marker id="arr-k" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#374151"/>
+    </marker>
+    <marker id="arr-accent" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#B83B17"/>
+    </marker>
+    <marker id="arr-blue" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#1F4E79"/>
+    </marker>
+    <marker id="arr-pine" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#265D43"/>
+    </marker>
+    <marker id="arr-indigo" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#4A3F78"/>
+    </marker>
+    <marker id="arr-ochre" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#8C6516"/>
+    </marker>
+  </defs>
+  <style>
+    text {
+      font-family: "Source Sans 3", -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Helvetica Neue", Arial, sans-serif;
+      fill: #16191D;
+    }
+    .hd-kicker { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 9.8px; font-weight: 600; fill: #B83B17; letter-spacing: 0.06em; }
+    .hd-title  { font-size: 13.8px; font-weight: 700; fill: #16191D; }
+    .hd-meta   { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 9.6px; fill: #58606B; }
+    .grp-lbl   { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 9.3px; font-weight: 600; fill: #58606B; letter-spacing: 0.04em; }
+    .node-tag  { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 8.8px; font-weight: 700; letter-spacing: 0.03em; }
+    .node-h    { font-size: 11.4px; font-weight: 700; fill: #16191D; }
+    .node-sub  { font-size: 9.8px; fill: #4B5563; }
+    .node-code { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 9.1px; fill: #374151; }
+    .edge-lbl  { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 9.0px; font-weight: 700; }
+    .foot-note { font-family: "Source Serif 4", "Songti SC", Georgia, serif; font-size: 10.4px; fill: #4B5563; }
+    .foot-b    { font-family: "Source Serif 4", "Songti SC", Georgia, serif; font-size: 10.4px; font-weight: 700; fill: #16191D; }
+  </style>
+  <rect x="0.5" y="0.5" width="1119" height="395" rx="3" fill="#FFFFFF" stroke="#D5CFC4" stroke-width="1"/>
+  <rect x="1" y="1" width="1118" height="42" rx="2" fill="#FAF8F4"/>
+  <line x1="1" y1="43" x2="1119" y2="43" stroke="#E6E1D7" stroke-width="1"/>
+  <text x="20" y="19" class="hd-kicker">CH.06 · POST-TRAINING &amp; DISTILLATION</text>
+  <text x="20" y="35" class="hd-title">Post-Training Alignment: ChatML SFT, Single-Arena Anti-Drift DPO &amp; C++20 Distillation</text>
+  <text x="1100" y="27" text-anchor="end" class="hd-meta">Policy + Frozen Ref in 1 Arena (7.53 GiB on 320M) · r_w = +0.416</text>
+  <rect x="20" y="74" width="204" height="82" rx="3" fill="#F7F5F0" stroke="#374151" stroke-width="1.2"/>
+  <rect x="20.6" y="74.6" width="202.8" height="3.2" rx="1.5" fill="#374151"/>
+  <text x="31" y="91" class="node-tag" fill="#374151">PRETRAINED BASE</text>
+  <text x="31" y="107" class="node-h">Annealed Base .flint</text>
+  <text x="31" y="122.0" class="node-code">BF16 weights (T=2048)</text>
+  <text x="31" y="135.5" class="node-sub">WT2 PPL 45.02 (320M)</text>
+  <rect x="20" y="184" width="204" height="96" rx="3" fill="#FCF6E8" stroke="#8C6516" stroke-width="1.2"/>
+  <rect x="20.6" y="184.6" width="202.8" height="3.2" rx="1.5" fill="#8C6516"/>
+  <text x="31" y="201" class="node-tag" fill="#8C6516">CURATED + DISTILL</text>
+  <text x="31" y="217" class="node-h">ChatML SFT JSONL</text>
+  <text x="31" y="232.0" class="node-code">sft_320m_v2_distilled</text>
+  <text x="31" y="245.5" class="node-sub">93,426 bilingual dialogs</text>
+  <text x="31" y="259.0" class="node-sub">11.8% flat JSON + Qwen4</text>
+  <path d="M 224 115 L 250 115 L 250 148 L 266 148" fill="none" stroke="#1F4E79" stroke-width="1.45" marker-end="url(#arr-blue)"/>
+  <path d="M 224 232 L 250 232 L 250 176 L 266 176" fill="none" stroke="#8C6516" stroke-width="1.45" marker-end="url(#arr-ochre)"/>
+  <rect x="268" y="106" width="212" height="114" rx="3" fill="url(#hatch-blue)" stroke="#1F4E79" stroke-width="1.2"/>
+  <rect x="268.6" y="106.6" width="210.8" height="3.2" rx="1.5" fill="#1F4E79"/>
+  <text x="279" y="123" class="node-tag" fill="#1F4E79">STAGE 5A · SFT</text>
+  <text x="279" y="139" class="node-h">ChatML SFT (sft.cu)</text>
+  <text x="279" y="154.0" class="node-code">Packed seq_len = 1024</text>
+  <text x="279" y="167.5" class="node-code">Shift-1 ignore_index=-100</text>
+  <text x="279" y="181.0" class="node-sub">Assistant + &lt;|im_end|&gt; only</text>
+  <text x="279" y="194.5" class="node-sub">→ sft_final.flint (BF16)</text>
+  <rect x="506" y="56" width="240" height="216" rx="3" fill="#FAF9FC" stroke="#4A3F78" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="4,3"/>
+  <text x="516" y="71" class="grp-lbl" fill="#4A3F78">SHARED STATIC MEMORYARENA</text>
+  <path d="M 480 150 L 502 150 L 502 120 L 520 120" fill="none" stroke="#4A3F78" stroke-width="1.45" marker-end="url(#arr-indigo)"/>
+  <path d="M 480 176 L 502 176 L 502 214 L 520 214" fill="none" stroke="#4A3F78" stroke-width="1.45" marker-end="url(#arr-indigo)"/>
+  <rect x="522" y="82" width="208" height="76" rx="3" fill="#F7F5F0" stroke="#374151" stroke-width="1.2"/>
+  <rect x="522.6" y="82.6" width="206.8" height="3.2" rx="1.5" fill="#374151"/>
+  <text x="533" y="99" class="node-tag" fill="#374151">FROZEN REF π_ref</text>
+  <text x="533" y="115" class="node-h">Forward-Only NLL</text>
+  <text x="533" y="130.0" class="node-code">dlogits == nullptr</text>
+  <text x="533" y="143.5" class="node-sub">+378 MiB only on 320M!</text>
+  <rect x="522" y="178" width="208" height="76" rx="3" fill="url(#hatch-indigo)" stroke="#4A3F78" stroke-width="1.2"/>
+  <rect x="522.6" y="178.6" width="206.8" height="3.2" rx="1.5" fill="#4A3F78"/>
+  <text x="533" y="195" class="node-tag" fill="#4A3F78">TRAINABLE POLICY π_θ</text>
+  <text x="533" y="211" class="node-h">Batched 2×B Fwd + Bwd</text>
+  <text x="533" y="226.0" class="node-code">[chosen, rejected] packed</text>
+  <text x="533" y="239.5" class="node-sub">Shares activation scratch</text>
+  <rect x="268" y="286" width="568" height="66" rx="3" fill="url(#hatch-ochre)" stroke="#8C6516" stroke-width="1.2"/>
+  <rect x="268.6" y="286.6" width="566.8" height="3.2" rx="1.5" fill="#8C6516"/>
+  <text x="279" y="303" class="node-tag" fill="#8C6516">PREFERENCE + ON-POLICY DISTILL (flint distill)</text>
+  <text x="279" y="319" class="node-h">1:1 EN/ZH Balanced Pairs + Teacher dpo_refine (Zero Python POSIX Socket)</text>
+  <text x="279" y="334.0" class="node-code">flint chat --batch-jsonl → rejected  |  flint distill --mode dpo_refine → chosen</text>
+  <path d="M 730 120 L 764 120 L 764 152 L 780 152" fill="none" stroke="#4A3F78" stroke-width="1.45" marker-end="url(#arr-indigo)"/>
+  <path d="M 730 216 L 764 216 L 764 184 L 780 184" fill="none" stroke="#4A3F78" stroke-width="1.45" marker-end="url(#arr-indigo)"/>
+  <path d="M 836 319 L 876 319 L 876 238" fill="none" stroke="#8C6516" stroke-width="1.45" marker-end="url(#arr-ochre)"/>
+  <rect x="782" y="102" width="316" height="134" rx="3" fill="url(#hatch-pine)" stroke="#265D43" stroke-width="1.2"/>
+  <rect x="782.6" y="102.6" width="314.8" height="3.2" rx="1.5" fill="#265D43"/>
+  <text x="793" y="119" class="node-tag" fill="#265D43">STAGE 5B · ANTI-DRIFT DPO</text>
+  <text x="793" y="135" class="node-h">Reference-Logprob DPO (dpo.cu)</text>
+  <text x="793" y="150.0" class="node-code">token_grad_scales: +(w_dpo+λ/|y_w|) / −w_dpo</text>
+  <text x="793" y="163.5" class="node-code">lr=5e-6 · β=0.1 · sft_reg=0.25 (RPO anchor)</text>
+  <text x="793" y="177.0" class="node-sub">Cures r_w drift: −0.525 → +0.4161 (93.8% acc)</text>
+  <text x="793" y="190.5" class="node-sub">→ dpo_final.flint (100% JSON Schema held)</text>
+  <rect x="912" y="286" width="186" height="66" rx="3" fill="#EFF7F2" stroke="#265D43" stroke-width="1.15"/>
+  <text x="923" y="305" class="node-tag" fill="#265D43">READY FOR EXPORT</text>
+  <text x="923" y="323" class="node-h">dpo_final.flint</text>
+  <text x="923" y="340" class="node-code">→ BF16 / INT8 / W4A16</text>
+  <path d="M 1005 236 L 1005 284" fill="none" stroke="#265D43" stroke-width="1.5" marker-end="url(#arr-pine)"/>
+  <line x1="20" y1="366" x2="1100" y2="366" stroke="#E6E1D7" stroke-width="0.9"/>
+  <text x="20" y="384" class="foot-note"><tspan class="foot-b">Diagram 6.1:</tspan> Single-arena post-training alignment and pure C++20 distillation stack (src/align/{sft.cu,dpo.cu,distill.cpp}). Sharing activation scratch keeps 320M DPO strictly at 7.53 GiB VRAM.</text>
+</svg>

@@ -8,15 +8,9 @@
 
 Deploying a trained model usually requires exporting to GGUF/Safetensors and standing up a heavyweight Python/vLLM/TensorRT-LLM runtime. **FlintLM** ships its own production-grade inference stack directly inside the same `./build/flint` binary (`src/infer/quantize.cu`, `src/infer/engine.{hpp,cu}`, `src/infer/http_server.cpp`, `src/eval/evaluator.cu`):
 
-```mermaid
-flowchart LR
-    FLINT[".flint (BF16 / INT8 / W4A16, mmap Zero-Copy)"] --> ENG["InferenceEngine (Static Arena + Paged KV block=16)"]
-    ENG --> PRE["Prefill Path (cuBLASLt BF16 + FlashAttn-2)"]
-    ENG --> DEC["Decode Path (Quant GEMV + FlashDecoding 16-split + CUDA Graph)"]
-    DEC --> SAMP["Sampling (Rep-Penalty + Temp + Top-K / Top-P / Min-P)"]
-    SAMP --> UTF8["Utf8StreamDecoder (Zero-Mojibake SSE Chunking)"]
-    UTF8 --> HTTP["Pure C++20 epoll Server (/v1/chat/completions SSE) & CLI Chat"]
-```
+<p align="center">
+  <img src="../assets/flow_07_inference_serving_en.svg" alt="Diagram 7.1: Zero-Dependency Serving — mmap Quantized Weights, Dual-Path CUDA Graph & Pure C++20 epoll SSE" width="100%"/>
+</p>
 
 ### Key Inference Optimizations
 1. **Offline Weight Quantization (`src/infer/quantize.cu`)**: Keeps `embed.weight` and all RMSNorm/QK-Norm weights in BF16 for numerical fidelity while quantizing all Linear layers (`attn.{wq,wk,wv,wo}`, `ffn.{w_gate,w_up,w_down}`):

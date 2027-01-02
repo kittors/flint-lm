@@ -8,18 +8,9 @@
 
 After pretraining and annealing, a base model predicts fluent next tokens but does not reliably follow instructions, stop cleanly at turn boundaries, or align with human preferences. **FlintLM** implements both post-training alignment stages natively in pure C++20/CUDA (`src/align/chat_data.hpp`, `src/align/sft.cu`, `src/align/dpo.cu`) using the exact same `Transformer`, `BPETokenizer`, and `MemoryArena` infrastructure — keeping total VRAM strictly at **`3,432–3,520 MiB`** on Flint-125M and **`7,154–7,532 MiB`** on Flint-320M (half of the `15 GiB` ceiling).
 
-```mermaid
-flowchart LR
-    BASE["Annealed Base .flint (BF16)"] --> SFT["Stage 5a: ChatML SFT (sft.cu, Packed Sequences, ignore_index=-100)"]
-    SFTJSON["sft_320m_hq.jsonl (91,453 Bilingual + 30% Strict JSON)"] --> SFT
-    SFT --> SFTW["sft_final.flint (BF16)"]
-    SFTW --> REF["Frozen Ref Weights (Shared Static Arena, Forward-Only NLL)"]
-    SFTW --> POL["Trainable Policy Weights (Forward + Backward)"]
-    DPOJSON["dpo_320m_balanced.jsonl (19,452 1:1 EN/ZH Pairs)"] --> DPO["Stage 5b: Reference-Logprob DPO (dpo.cu, token_grad_scales)"]
-    REF --> DPO
-    POL --> DPO
-    DPO --> DPOW["dpo_final.flint (BF16)"]
-```
+<p align="center">
+  <img src="../assets/flow_06_alignment_pipeline_en.svg" alt="Diagram 6.1: Post-Training Alignment — ChatML SFT, Single-Arena Anti-Drift DPO & Pure C++20 Distillation" width="100%"/>
+</p>
 
 ---
 

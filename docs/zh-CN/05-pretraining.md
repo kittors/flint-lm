@@ -10,15 +10,9 @@
 
 **FlintLM** 仅用四个纯 C++20/CUDA 模块（`src/model/memory_arena.{hpp,cu}`、`src/model/transformer.{hpp,cu}`、`src/train/dataloader.{hpp,cu}`、`src/train/trainer.cu`）就实现了完整预训练引擎——零 Python、零 PyTorch，且**训练步循环内部 0 次动态 `cudaMalloc`**。
 
-```mermaid
-flowchart LR
-    FBIN[".fbin 语料分片 (mmap 零拷贝)"] --> DL["异步 Pinned DataLoader (双缓冲 + cudaEvent H2D)"]
-    DL --> FWD["前向传播 (BF16 Tensor Core + 仅存 L 层边界输入)"]
-    FWD --> CE["融合分块交叉熵 (原地 BF16 dLogits 零临时缓冲)"]
-    CE --> BWD["反向传播 (逐层激活重计算 -> FP32 dWeight 累加)"]
-    BWD --> CLIP["设备端全局梯度裁剪 + 融合 AdamW (FP32 主权重/m/v -> BF16)"]
-    CLIP --> NVML["NvmlGuard 按 PID 礼让 + 结构化 TSV 日志 + .fckpt"]
-```
+<p align="center">
+  <img src="../assets/flow_05_pretrain_loop_zh.svg" alt="图 5.1：零动态显存分配预训练引擎——异步数据流、选择性重计算与步间守卫" width="100%"/>
+</p>
 
 ### 核心系统组件
 1. **静态 `MemoryArena`（`src/model/memory_arena.{hpp,cu}`）**：启动前按 256 字节对齐精确汇总权重、FP32 主权重、FP32 梯度、AdamW `m/v`、激活检查点边界、单层重计算暂存区与 cuBLASLt 工作区，统一通过 `NvmlGuard::check_allocation_allowed()` 审核后一次连续申请；超限则在**触碰显存前**优雅拒绝。

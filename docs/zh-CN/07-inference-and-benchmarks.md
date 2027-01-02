@@ -8,15 +8,9 @@
 
 传统大模型部署通常需要转换 GGUF/Safetensors 并架设沉重的 Python/vLLM/TensorRT-LLM 运行时。**FlintLM** 直接在同一原生 `./build/flint` 二进制内集成了完整的生产级推理与评测栈（`src/infer/quantize.cu`、`src/infer/engine.{hpp,cu}`、`src/infer/http_server.cpp`、`src/eval/evaluator.cu`）：
 
-```mermaid
-flowchart LR
-    FLINT[".flint (BF16 / INT8 / W4A16, mmap 零拷贝)"] --> ENG["InferenceEngine (静态显存池 + Paged KV block=16)"]
-    ENG --> PRE["Prefill 路径 (cuBLASLt BF16 + FlashAttn-2)"]
-    ENG --> DEC["Decode 路径 (量化 GEMV + FlashDecoding 16-split + CUDA Graph)"]
-    DEC --> SAMP["设备端采样 (重复惩罚 + Temp + Top-K / Top-P / Min-P)"]
-    SAMP --> UTF8["Utf8StreamDecoder (零乱码 SSE 分片)"]
-    UTF8 --> HTTP["纯 C++20 epoll 服务 (/v1/chat/completions SSE) 与 CLI 对话"]
-```
+<p align="center">
+  <img src="../assets/flow_07_inference_serving_zh.svg" alt="图 7.1：零框架推理引擎——mmap 量化加载、双路径 CUDA Graph 解码与纯 C++20 epoll SSE 服务" width="100%"/>
+</p>
 
 ### 核心推理优化
 1. **离线权重量化（`src/infer/quantize.cu`）**：`embed.weight` 与全部 RMSNorm/QK-Norm 权重保持 BF16 守住数值精度，其余所有线性层（`attn.{wq,wk,wv,wo}`、`ffn.{w_gate,w_up,w_down}`）均支持离线量化：

@@ -54,15 +54,9 @@
 
 ## 3. 核心算法与数据结构剖析
 
-```mermaid
-flowchart LR
-    RAW["原始 Parquet / JSONL / ZIP / GZ / ZST"] --> DEC["format_readers.cpp (Thrift Compact + Snappy + RFC8259 JSON)"]
-    DEC --> CLN["Stage 1: cleaner.cpp (UTF-8 修复 + 质量阈值 + 模板过滤 + PII 脱敏)"]
-    CLN --> DED1["Stage 2a: 精确 128-bit SplitMix 哈希去重"]
-    DED1 --> DED2["Stage 2b: 64-bit SimHash + 4x16-bit 分段 LSH (H <= 3)"]
-    DED2 --> DEC13["Stage 2c: 13-gram 评测集防污染 (127 万条索引)"]
-    DEC13 --> MIX["Stage 3: 确定性固定种子混合器 -> .fdoc"]
-```
+<p align="center">
+  <img src="../assets/flow_02_data_pipeline_zh.svg" alt="图 2.1：24 核纯 C++20 语料解析、启发式清洗、三级去重防污染与混合流水线" width="100%"/>
+</p>
 
 ### 3.1 Stage 1 — 24 核启发式质量清洗器（`src/data/cleaner.cpp`）
 

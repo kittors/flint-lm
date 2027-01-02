@@ -54,15 +54,9 @@ Every dataset URL, license, SHA-256 checksum, cleaning threshold, and mixing wei
 
 ## 3. Algorithms & Data Structures Deep Dive
 
-```mermaid
-flowchart LR
-    RAW["Raw Parquet / JSONL / ZIP / GZ / ZST"] --> DEC["format_readers.cpp (Thrift Compact + Snappy + RFC8259 JSON)"]
-    DEC --> CLN["Stage 1: cleaner.cpp (UTF-8 + Ratios + Boilerplate + PII Redaction)"]
-    CLN --> DED1["Stage 2a: Exact 128-bit SplitMix Hash"]
-    DED1 --> DED2["Stage 2b: 64-bit SimHash + 4x16-bit Band LSH (H <= 3)"]
-    DED2 --> DEC13["Stage 2c: 13-gram Eval Decontamination (1.27M Index)"]
-    DEC13 --> MIX["Stage 3: Deterministic Seeded Mixer -> .fdoc"]
-```
+<p align="center">
+  <img src="../assets/flow_02_data_pipeline_en.svg" alt="Diagram 2.1: 24-Core Pure C++20 Parsing, Cleaning, 3-Tier Deduplication & Mixing Pipeline" width="100%"/>
+</p>
 
 ### 3.1 Stage 1 — Multi-Threaded Heuristic Cleaner (`src/data/cleaner.cpp`)
 

@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 366" width="1120" height="366" role="img" aria-label="FlashAttention-2 v3 全寄存器 PTX mma.m16n8k16 硬件数据通路">
+  <title>FlashAttention-2 v3 全寄存器 PTX mma.m16n8k16 硬件数据通路</title>
+  <defs>
+    <pattern id="hatch-accent" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#FDF3EF"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#B83B17" stroke-width="1.15" stroke-opacity="0.22"/>
+    </pattern>
+    <pattern id="hatch-blue" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#EFF5FA"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#1F4E79" stroke-width="1.15" stroke-opacity="0.22"/>
+    </pattern>
+    <pattern id="hatch-pine" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+      <rect width="6" height="6" fill="#EFF7F2"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#265D43" stroke-width="1.15" stroke-opacity="0.22"/>
+    </pattern>
+    <pattern id="hatch-indigo" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+      <rect width="6" height="6" fill="#F3F1FA"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#4A3F78" stroke-width="1.15" stroke-opacity="0.22"/>
+    </pattern>
+    <pattern id="hatch-ochre" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#FCF6E8"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#8C6516" stroke-width="1.15" stroke-opacity="0.22"/>
+    </pattern>
+    <pattern id="hatch-slate" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#F7F5F0"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#6B7280" stroke-width="1.0" stroke-opacity="0.18"/>
+    </pattern>
+    <marker id="arr-k" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#374151"/>
+    </marker>
+    <marker id="arr-accent" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#B83B17"/>
+    </marker>
+    <marker id="arr-blue" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#1F4E79"/>
+    </marker>
+    <marker id="arr-pine" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#265D43"/>
+    </marker>
+    <marker id="arr-indigo" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#4A3F78"/>
+    </marker>
+    <marker id="arr-ochre" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#8C6516"/>
+    </marker>
+  </defs>
+  <style>
+    text {
+      font-family: "Source Sans 3", -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Helvetica Neue", Arial, sans-serif;
+      fill: #16191D;
+    }
+    .hd-kicker { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 9.8px; font-weight: 600; fill: #B83B17; letter-spacing: 0.06em; }
+    .hd-title  { font-size: 13.8px; font-weight: 700; fill: #16191D; }
+    .hd-meta   { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 9.6px; fill: #58606B; }
+    .grp-lbl   { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 9.3px; font-weight: 600; fill: #58606B; letter-spacing: 0.04em; }
+    .node-tag  { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 8.8px; font-weight: 700; letter-spacing: 0.03em; }
+    .node-h    { font-size: 11.4px; font-weight: 700; fill: #16191D; }
+    .node-sub  { font-size: 9.8px; fill: #4B5563; }
+    .node-code { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 9.1px; fill: #374151; }
+    .edge-lbl  { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 9.0px; font-weight: 700; }
+    .foot-note { font-family: "Source Serif 4", "Songti SC", Georgia, serif; font-size: 10.4px; fill: #4B5563; }
+    .foot-b    { font-family: "Source Serif 4", "Songti SC", Georgia, serif; font-size: 10.4px; font-weight: 700; fill: #16191D; }
+  </style>
+  <rect x="0.5" y="0.5" width="1119" height="365" rx="3" fill="#FFFFFF" stroke="#D5CFC4" stroke-width="1"/>
+  <rect x="1" y="1" width="1118" height="42" rx="2" fill="#FAF8F4"/>
+  <line x1="1" y1="43" x2="1119" y2="43" stroke="#E6E1D7" stroke-width="1"/>
+  <text x="20" y="19" class="hd-kicker">第 04 章 · BLACKWELL 与多架构手写 PTX 核心通路</text>
+  <text x="20" y="35" class="hd-title">FlashAttention-2 v3 全寄存器 PTX mma.m16n8k16 硬件数据通路</text>
+  <text x="1100" y="27" text-anchor="end" class="hd-meta">32 KiB XOR-Swizzle 共享内存 · 0 B 溢出 · 3 blk/SM · 192.6 TFLOPS</text>
+  <rect x="20" y="56" width="224" height="260" rx="3" fill="#F8FAFC" stroke="#1F4E79" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="4,3"/>
+  <text x="30" y="71" class="grp-lbl" fill="#1F4E79">HBM 全局显存 → 异步 DMA</text>
+  <rect x="32" y="82" width="200" height="74" rx="3" fill="#EFF5FA" stroke="#1F4E79" stroke-width="1.2"/>
+  <rect x="32.6" y="82.6" width="198.8" height="3.2" rx="1.5" fill="#1F4E79"/>
+  <text x="43" y="99" class="node-tag" fill="#1F4E79">序言载入</text>
+  <text x="43" y="115" class="node-h">Q 分块 [Br=64, D=64]</text>
+  <text x="43" y="130.0" class="node-code">cp.async → ldmatrix.x4</text>
+  <text x="43" y="143.5" class="node-sub">一次性载入并永久常驻寄存器</text>
+  <rect x="32" y="174" width="200" height="128" rx="3" fill="url(#hatch-ochre)" stroke="#8C6516" stroke-width="1.2"/>
+  <rect x="32.6" y="174.6" width="198.8" height="3.2" rx="1.5" fill="#8C6516"/>
+  <text x="43" y="191" class="node-tag" fill="#8C6516">双缓冲共享内存</text>
+  <text x="43" y="207" class="node-h">K, V 分块 [Bc=64, 64]</text>
+  <text x="43" y="222.0" class="node-code">cp.async.cg.shared.global</text>
+  <text x="43" y="235.5" class="node-code">32 KiB XOR-Swizzle 布局</text>
+  <text x="43" y="249.0" class="node-sub">零共享内存 Bank 冲突</text>
+  <text x="43" y="262.5" class="node-sub">DMA 预取与矩阵计算完全重叠</text>
+  <rect x="268" y="56" width="622" height="260" rx="3" fill="#FFFBF9" stroke="#B83B17" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="4,3"/>
+  <text x="278" y="71" class="grp-lbl" fill="#B83B17">WARP 寄存器堆（4 WARPS · 125 寄存器 · 100% 驻留 · 彻底消灭 SMEM_SP 与 0 B 溢出）</text>
+  <path d="M 232 119 L 284 119" fill="none" stroke="#1F4E79" stroke-width="1.5" marker-end="url(#arr-blue)"/>
+  <path d="M 232 204 L 260 204 L 260 142 L 284 142" fill="none" stroke="#8C6516" stroke-width="1.4" marker-end="url(#arr-ochre)"/>
+  <path d="M 232 260 L 716 260 L 716 206" fill="none" stroke="#8C6516" stroke-width="1.4" marker-end="url(#arr-ochre)"/>
+  <text x="550" y="255" text-anchor="middle" class="edge-lbl" fill="#8C6516" paint-order="stroke" stroke="#FFFFFF" stroke-width="4.5" stroke-linejoin="round">ldmatrix.x4.trans 直接载入 V（硬件零转置）</text>
+  <rect x="286" y="86" width="178" height="118" rx="3" fill="#FDF3EF" stroke="#B83B17" stroke-width="1.2"/>
+  <rect x="286.6" y="86.6" width="176.8" height="3.2" rx="1.5" fill="#B83B17"/>
+  <text x="297" y="103" class="node-tag" fill="#B83B17">阶段 A · 分数矩阵</text>
+  <text x="297" y="119" class="node-h">PTX mma.m16n8k16</text>
+  <text x="297" y="134.0" class="node-code">S = Q · Kᵀ / √d_h</text>
+  <text x="297" y="147.5" class="node-code">K via ldmatrix.x4</text>
+  <text x="297" y="161.0" class="node-sub">内部因果块零分支判断</text>
+  <text x="297" y="174.5" class="node-sub">S 分数零写入共享内存</text>
+  <path d="M 464 145 L 490 145" fill="none" stroke="#B83B17" stroke-width="1.45" marker-end="url(#arr-accent)"/>
+  <rect x="492" y="86" width="182" height="118" rx="3" fill="url(#hatch-indigo)" stroke="#4A3F78" stroke-width="1.2"/>
+  <rect x="492.6" y="86.6" width="180.8" height="3.2" rx="1.5" fill="#4A3F78"/>
+  <text x="503" y="103" class="node-tag" fill="#4A3F78">阶段 B · 在线归约</text>
+  <text x="503" y="119" class="node-h">纯寄存器在线 Softmax</text>
+  <text x="503" y="134.0" class="node-code">m_new = max(m, rowmax)</text>
+  <text x="503" y="147.5" class="node-code">α = exp(m_old − m_new)</text>
+  <text x="503" y="161.0" class="node-sub">P = exp(S − m_new) → BF16</text>
+  <text x="503" y="174.5" class="node-sub">原地缩放 O 寄存器累加器</text>
+  <path d="M 674 145 L 700 145" fill="none" stroke="#4A3F78" stroke-width="1.45" marker-end="url(#arr-indigo)"/>
+  <rect x="702" y="86" width="174" height="118" rx="3" fill="url(#hatch-accent)" stroke="#B83B17" stroke-width="1.2"/>
+  <rect x="702.6" y="86.6" width="172.8" height="3.2" rx="1.5" fill="#B83B17"/>
+  <text x="713" y="103" class="node-tag" fill="#B83B17">阶段 C · 价值聚合</text>
+  <text x="713" y="119" class="node-h">PTX mma.m16n8k16</text>
+  <text x="713" y="134.0" class="node-code">O_reg += P_bf16 · V</text>
+  <text x="713" y="147.5" class="node-code">FP32 累加器常驻寄存器</text>
+  <text x="713" y="161.0" class="node-sub">消除 v2 smem_O 读写</text>
+  <text x="713" y="174.5" class="node-sub">按 Bc=64 分块循环迭代</text>
+  <path d="M 789 204 L 789 284 L 348 284 L 348 206" fill="none" stroke="#B83B17" stroke-width="1.25" stroke-dasharray="4,2.5" marker-end="url(#arr-accent)"/>
+  <text x="568" y="303" text-anchor="middle" class="edge-lbl" fill="#B83B17" paint-order="stroke" stroke="#FFFFFF" stroke-width="4.5" stroke-linejoin="round">下一 KV 分块（Bc=64）—— cp.async 双缓冲阶段切换</text>
+  <path d="M 876 145 L 912 145" fill="none" stroke="#265D43" stroke-width="1.55" marker-end="url(#arr-pine)"/>
+  <rect x="914" y="86" width="186" height="118" rx="3" fill="url(#hatch-pine)" stroke="#265D43" stroke-width="1.2"/>
+  <rect x="914.6" y="86.6" width="184.8" height="3.2" rx="1.5" fill="#265D43"/>
+  <text x="925" y="103" class="node-tag" fill="#265D43">收尾写回 · HBM</text>
+  <text x="925" y="119" class="node-h">归一化写回全局显存</text>
+  <text x="925" y="134.0" class="node-code">Out = BF16(O_reg / l)</text>
+  <text x="925" y="147.5" class="node-code">LSE = m + log(l) (FP32)</text>
+  <text x="925" y="161.0" class="node-sub">320M 前向：176.0 TF</text>
+  <text x="925" y="174.5" class="node-sub">125M 前向：192.6 TF</text>
+  <rect x="914" y="218" width="186" height="98" rx="3" fill="#FAF8F4" stroke="#D5CFC4" stroke-width="1"/>
+  <text x="924" y="236" class="node-tag" fill="#4A3F78">反向 v3 同构架构</text>
+  <text x="924" y="253" class="node-code">dQ : 32 KiB · 3 blk/SM</text>
+  <text x="924" y="268" class="node-code">dKV: 33 KiB · 2 blk/SM</text>
+  <text x="924" y="284" class="node-sub">零原子加 · 0 B 溢出</text>
+  <text x="924" y="300" class="node-sub" font-weight="700" fill="#B83B17">129.9–145.7 TF (6.7–8.6×)</text>
+  <line x1="20" y1="336" x2="1100" y2="336" stroke="#E6E1D7" stroke-width="0.9"/>
+  <text x="20" y="354" class="foot-note"><tspan class="foot-b">图 4.1：</tspan> FlashAttention-2 v3 全寄存器硬件数据通路（src/kernels/flash_attn.cu）。通过内联 PTX mma 与 ldmatrix 彻底消灭共享内存中间结果往返，三连 Sanitizer 零错误。</text>
+</svg>

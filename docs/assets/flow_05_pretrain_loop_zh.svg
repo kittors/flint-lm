@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 354" width="1120" height="354" role="img" aria-label="零动态显存分配预训练引擎：异步数据流、选择性重计算与步间守卫">
+  <title>零动态显存分配预训练引擎：异步数据流、选择性重计算与步间守卫</title>
+  <defs>
+    <pattern id="hatch-accent" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#FDF3EF"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#B83B17" stroke-width="1.15" stroke-opacity="0.22"/>
+    </pattern>
+    <pattern id="hatch-blue" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#EFF5FA"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#1F4E79" stroke-width="1.15" stroke-opacity="0.22"/>
+    </pattern>
+    <pattern id="hatch-pine" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+      <rect width="6" height="6" fill="#EFF7F2"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#265D43" stroke-width="1.15" stroke-opacity="0.22"/>
+    </pattern>
+    <pattern id="hatch-indigo" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+      <rect width="6" height="6" fill="#F3F1FA"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#4A3F78" stroke-width="1.15" stroke-opacity="0.22"/>
+    </pattern>
+    <pattern id="hatch-ochre" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#FCF6E8"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#8C6516" stroke-width="1.15" stroke-opacity="0.22"/>
+    </pattern>
+    <pattern id="hatch-slate" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#F7F5F0"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#6B7280" stroke-width="1.0" stroke-opacity="0.18"/>
+    </pattern>
+    <marker id="arr-k" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#374151"/>
+    </marker>
+    <marker id="arr-accent" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#B83B17"/>
+    </marker>
+    <marker id="arr-blue" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#1F4E79"/>
+    </marker>
+    <marker id="arr-pine" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#265D43"/>
+    </marker>
+    <marker id="arr-indigo" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#4A3F78"/>
+    </marker>
+    <marker id="arr-ochre" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#8C6516"/>
+    </marker>
+  </defs>
+  <style>
+    text {
+      font-family: "Source Sans 3", -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Helvetica Neue", Arial, sans-serif;
+      fill: #16191D;
+    }
+    .hd-kicker { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 9.8px; font-weight: 600; fill: #B83B17; letter-spacing: 0.06em; }
+    .hd-title  { font-size: 13.8px; font-weight: 700; fill: #16191D; }
+    .hd-meta   { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 9.6px; fill: #58606B; }
+    .grp-lbl   { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 9.3px; font-weight: 600; fill: #58606B; letter-spacing: 0.04em; }
+    .node-tag  { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 8.8px; font-weight: 700; letter-spacing: 0.03em; }
+    .node-h    { font-size: 11.4px; font-weight: 700; fill: #16191D; }
+    .node-sub  { font-size: 9.8px; fill: #4B5563; }
+    .node-code { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 9.1px; fill: #374151; }
+    .edge-lbl  { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 9.0px; font-weight: 700; }
+    .foot-note { font-family: "Source Serif 4", "Songti SC", Georgia, serif; font-size: 10.4px; fill: #4B5563; }
+    .foot-b    { font-family: "Source Serif 4", "Songti SC", Georgia, serif; font-size: 10.4px; font-weight: 700; fill: #16191D; }
+  </style>
+  <rect x="0.5" y="0.5" width="1119" height="353" rx="3" fill="#FFFFFF" stroke="#D5CFC4" stroke-width="1"/>
+  <rect x="1" y="1" width="1118" height="42" rx="2" fill="#FAF8F4"/>
+  <line x1="1" y1="43" x2="1119" y2="43" stroke="#E6E1D7" stroke-width="1"/>
+  <text x="20" y="19" class="hd-kicker">第 05 章 · 静态显存池全链路预训练循环</text>
+  <text x="20" y="35" class="hd-title">零动态显存分配预训练引擎：异步数据流、选择性重计算与步间守卫</text>
+  <text x="1100" y="27" text-anchor="end" class="hd-meta">320M 稳态 89,660 tok/s（k=0）· 显存 12.28 GiB · 循环内 0 次分配</text>
+  <rect x="24" y="68" width="210" height="94" rx="3" fill="#F7F5F0" stroke="#374151" stroke-width="1.2"/>
+  <rect x="24.6" y="68.6" width="208.8" height="3.2" rx="1.5" fill="#374151"/>
+  <text x="35" y="85" class="node-tag" fill="#374151">01 · 零拷贝语料</text>
+  <text x="35" y="101" class="node-h">.fbin 语料分片</text>
+  <text x="35" y="116.0" class="node-code">FbinReader mmap</text>
+  <text x="35" y="129.5" class="node-sub">支持 9.35B 零拷贝读取</text>
+  <rect x="268" y="68" width="240" height="94" rx="3" fill="#EFF5FA" stroke="#1F4E79" stroke-width="1.2"/>
+  <rect x="268.6" y="68.6" width="238.8" height="3.2" rx="1.5" fill="#1F4E79"/>
+  <text x="279" y="85" class="node-tag" fill="#1F4E79">02 · 异步预取</text>
+  <text x="279" y="101" class="node-h">双缓冲 Pinned DataLoader</text>
+  <text x="279" y="116.0" class="node-code">cudaHostAlloc × 2</text>
+  <text x="279" y="129.5" class="node-sub">cudaEvent 掩盖 H2D 开销</text>
+  <path d="M 234 115 L 266 115" fill="none" stroke="#1F4E79" stroke-width="1.45" marker-end="url(#arr-blue)"/>
+  <rect x="542" y="68" width="250" height="94" rx="3" fill="#EFF5FA" stroke="#1F4E79" stroke-width="1.2"/>
+  <rect x="542.6" y="68.6" width="248.8" height="3.2" rx="1.5" fill="#1F4E79"/>
+  <text x="553" y="85" class="node-tag" fill="#1F4E79">03 · 前向计算</text>
+  <text x="553" y="101" class="node-h">BF16 前向 + 选择性缓存</text>
+  <text x="553" y="116.0" class="node-code">ckpt_every_k: 0/2/8/1</text>
+  <text x="553" y="129.5" class="node-sub">k=0 全 32 层零重算提速 56%</text>
+  <path d="M 508 115 L 540 115" fill="none" stroke="#1F4E79" stroke-width="1.45" marker-end="url(#arr-blue)"/>
+  <rect x="826" y="68" width="270" height="94" rx="3" fill="url(#hatch-accent)" stroke="#B83B17" stroke-width="1.2"/>
+  <rect x="826.6" y="68.6" width="268.8" height="3.2" rx="1.5" fill="#B83B17"/>
+  <text x="837" y="85" class="node-tag" fill="#B83B17">04 · 融合交叉熵</text>
+  <text x="837" y="101" class="node-h">原地分块在线 CE</text>
+  <text x="837" y="116.0" class="node-code">BF16 dLogits == Logits</text>
+  <text x="837" y="129.5" class="node-sub">0 MiB 暂存 · 异步汇总 Loss</text>
+  <path d="M 792 115 L 824 115" fill="none" stroke="#B83B17" stroke-width="1.45" marker-end="url(#arr-accent)"/>
+  <path d="M 961 162 L 961 206" fill="none" stroke="#4A3F78" stroke-width="1.55" marker-end="url(#arr-indigo)"/>
+  <text x="1020" y="188" text-anchor="middle" class="edge-lbl" fill="#4A3F78" paint-order="stroke" stroke="#FFFFFF" stroke-width="4.5" stroke-linejoin="round">梯度累积微步</text>
+  <rect x="756" y="208" width="340" height="96" rx="3" fill="#F3F1FA" stroke="#4A3F78" stroke-width="1.2"/>
+  <rect x="756.6" y="208.6" width="338.8" height="3.2" rx="1.5" fill="#4A3F78"/>
+  <text x="767" y="225" class="node-tag" fill="#4A3F78">05 · 反向梯度累加</text>
+  <text x="767" y="241" class="node-h">选择性重算 → FP32 参数梯度无损累加</text>
+  <text x="767" y="256.0" class="node-code">Fused Res-RMSNorm Bwd + FA-2 v3 Bwd</text>
+  <text x="767" y="269.5" class="node-sub">实测 k=0/1/2 FP32 梯度最大误差仅 3.73e-09</text>
+  <path d="M 756 256 L 716 256" fill="none" stroke="#4A3F78" stroke-width="1.45" marker-end="url(#arr-indigo)"/>
+  <rect x="390" y="208" width="324" height="96" rx="3" fill="url(#hatch-ochre)" stroke="#8C6516" stroke-width="1.2"/>
+  <rect x="390.6" y="208.6" width="322.8" height="3.2" rx="1.5" fill="#8C6516"/>
+  <text x="401" y="225" class="node-tag" fill="#8C6516">06 · 融合步更新</text>
+  <text x="401" y="241" class="node-h">设备端裁剪 + 融合 AdamW 更新</text>
+  <text x="401" y="256.0" class="node-code">grad_clip=1.0 · Warmup→Cosine→Anneal</text>
+  <text x="401" y="269.5" class="node-sub">零主机同步，单遍更新 FP32 m/v 并回写 BF16</text>
+  <path d="M 390 256 L 350 256" fill="none" stroke="#265D43" stroke-width="1.45" marker-end="url(#arr-pine)"/>
+  <rect x="24" y="208" width="324" height="96" rx="3" fill="url(#hatch-pine)" stroke="#265D43" stroke-width="1.2"/>
+  <rect x="24.6" y="208.6" width="322.8" height="3.2" rx="1.5" fill="#265D43"/>
+  <text x="35" y="225" class="node-tag" fill="#265D43">07 · 礼让守卫与落盘</text>
+  <text x="35" y="241" class="node-h">NvmlGuard 按 PID 礼让 + TSV + .fckpt</text>
+  <text x="35" y="256.0" class="node-code">Per-PID yield · milestone step_&lt;N&gt;.flint</text>
+  <text x="35" y="269.5" class="node-sub">断点续训恢复 logits 误差严格 0.000000</text>
+  <path d="M 186 208 L 186 184 L 388 184 L 388 164" fill="none" stroke="#265D43" stroke-width="1.25" stroke-dasharray="4,2.5" marker-end="url(#arr-pine)"/>
+  <text x="287" y="180" text-anchor="middle" class="edge-lbl" fill="#265D43" paint-order="stroke" stroke="#FFFFFF" stroke-width="4.5" stroke-linejoin="round">下一优化器步</text>
+  <line x1="20" y1="324" x2="1100" y2="324" stroke="#E6E1D7" stroke-width="0.9"/>
+  <text x="20" y="342" class="foot-note"><tspan class="foot-b">图 5.1：</tspan> 预训练引擎完整数据与控制流（src/train/trainer.cu）。启动前单次分配静态 MemoryArena，步循环内零动态分配、零主机同步气泡。</text>
+</svg>

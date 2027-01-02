@@ -8,18 +8,9 @@
 
 完成预训练与退火的基座模型虽然具备流畅的续写能力，却无法可靠地遵循对话指令、在轮次末尾干净停机或符合人类偏好。**FlintLM** 直接复用同一套 `Transformer`、`BPETokenizer` 与 `MemoryArena` 基础设施，以纯 C++20/CUDA 原生实现了后训练全流程（`src/align/chat_data.hpp`、`src/align/sft.cu`、`src/align/dpo.cu`）——Flint-125M 全程显存仅 **`3,432–3,520 MiB`**，Flint-320M 仅 **`7,154–7,532 MiB`**（不足 `15 GiB` 红线的一半）。
 
-```mermaid
-flowchart LR
-    BASE["退火基座 .flint (BF16)"] --> SFT["阶段 5a: ChatML SFT (sft.cu, 紧凑打包, ignore_index=-100)"]
-    SFTJSON["sft_320m_hq.jsonl (91,453 条高密双语 + 30% 严格 JSON)"] --> SFT
-    SFT --> SFTW["sft_final.flint (BF16)"]
-    SFTW --> REF["冻结 Reference 权重 (同静态显存池, 仅前向 NLL)"]
-    SFTW --> POL["可训练 Policy 权重 (前向 + 反向)"]
-    DPOJSON["dpo_320m_balanced.jsonl (19,452 对 1:1 中英均衡偏好)"] --> DPO["阶段 5b: Reference-Logprob DPO (dpo.cu, token_grad_scales)"]
-    REF --> DPO
-    POL --> DPO
-    DPO --> DPOW["dpo_final.flint (BF16)"]
-```
+<p align="center">
+  <img src="../assets/flow_06_alignment_pipeline_zh.svg" alt="图 6.1：后训练对齐架构——ChatML SFT、单池双权重防漂移 DPO 与纯 C++20 知识蒸馏" width="100%"/>
+</p>
 
 ---
 

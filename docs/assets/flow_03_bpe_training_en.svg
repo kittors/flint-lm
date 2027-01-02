@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 316" width="1120" height="316" role="img" aria-label="Pure C++20 Byte-Level 32K BPE Incremental-Heap Training Architecture">
+  <title>Pure C++20 Byte-Level 32K BPE Incremental-Heap Training Architecture</title>
+  <defs>
+    <pattern id="hatch-accent" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#FDF3EF"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#B83B17" stroke-width="1.15" stroke-opacity="0.22"/>
+    </pattern>
+    <pattern id="hatch-blue" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#EFF5FA"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#1F4E79" stroke-width="1.15" stroke-opacity="0.22"/>
+    </pattern>
+    <pattern id="hatch-pine" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+      <rect width="6" height="6" fill="#EFF7F2"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#265D43" stroke-width="1.15" stroke-opacity="0.22"/>
+    </pattern>
+    <pattern id="hatch-indigo" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+      <rect width="6" height="6" fill="#F3F1FA"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#4A3F78" stroke-width="1.15" stroke-opacity="0.22"/>
+    </pattern>
+    <pattern id="hatch-ochre" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#FCF6E8"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#8C6516" stroke-width="1.15" stroke-opacity="0.22"/>
+    </pattern>
+    <pattern id="hatch-slate" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#F7F5F0"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#6B7280" stroke-width="1.0" stroke-opacity="0.18"/>
+    </pattern>
+    <marker id="arr-k" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#374151"/>
+    </marker>
+    <marker id="arr-accent" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#B83B17"/>
+    </marker>
+    <marker id="arr-blue" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#1F4E79"/>
+    </marker>
+    <marker id="arr-pine" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#265D43"/>
+    </marker>
+    <marker id="arr-indigo" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#4A3F78"/>
+    </marker>
+    <marker id="arr-ochre" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="5.6" orient="auto">
+      <path d="M0,0.8 L8.8,4 L0,7.2 L1.8,4 Z" fill="#8C6516"/>
+    </marker>
+  </defs>
+  <style>
+    text {
+      font-family: "Source Sans 3", -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Helvetica Neue", Arial, sans-serif;
+      fill: #16191D;
+    }
+    .hd-kicker { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 9.8px; font-weight: 600; fill: #B83B17; letter-spacing: 0.06em; }
+    .hd-title  { font-size: 13.8px; font-weight: 700; fill: #16191D; }
+    .hd-meta   { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 9.6px; fill: #58606B; }
+    .grp-lbl   { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 9.3px; font-weight: 600; fill: #58606B; letter-spacing: 0.04em; }
+    .node-tag  { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 8.8px; font-weight: 700; letter-spacing: 0.03em; }
+    .node-h    { font-size: 11.4px; font-weight: 700; fill: #16191D; }
+    .node-sub  { font-size: 9.8px; fill: #4B5563; }
+    .node-code { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 9.1px; fill: #374151; }
+    .edge-lbl  { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 9.0px; font-weight: 700; }
+    .foot-note { font-family: "Source Serif 4", "Songti SC", Georgia, serif; font-size: 10.4px; fill: #4B5563; }
+    .foot-b    { font-family: "Source Serif 4", "Songti SC", Georgia, serif; font-size: 10.4px; font-weight: 700; fill: #16191D; }
+  </style>
+  <rect x="0.5" y="0.5" width="1119" height="315" rx="3" fill="#FFFFFF" stroke="#D5CFC4" stroke-width="1"/>
+  <rect x="1" y="1" width="1118" height="42" rx="2" fill="#FAF8F4"/>
+  <line x1="1" y1="43" x2="1119" y2="43" stroke="#E6E1D7" stroke-width="1"/>
+  <text x="20" y="19" class="hd-kicker">CH.03 · FROM-SCRATCH 32K BPE TOKENIZER</text>
+  <text x="20" y="35" class="hd-title">Pure C++20 Byte-Level 32K BPE Incremental-Heap Training Architecture</text>
+  <text x="1100" y="27" text-anchor="end" class="hd-meta">18.97 s total train · 411.26 MB/s encode · 100% byte-lossless</text>
+  <rect x="22" y="76" width="188" height="102" rx="3" fill="#F7F5F0" stroke="#374151" stroke-width="1.2"/>
+  <rect x="22.6" y="76.6" width="186.8" height="3.2" rx="1.5" fill="#374151"/>
+  <text x="33" y="93" class="node-tag" fill="#374151">01 · MIX</text>
+  <text x="33" y="109" class="node-h">600.12 MiB Mix</text>
+  <text x="33" y="124.0" class="node-code">45% EN / 45% ZH / 10% Code</text>
+  <text x="33" y="137.5" class="node-sub">116,575 sampled docs</text>
+  <rect x="236" y="76" width="198" height="102" rx="3" fill="#EFF5FA" stroke="#1F4E79" stroke-width="1.2"/>
+  <rect x="236.6" y="76.6" width="196.8" height="3.2" rx="1.5" fill="#1F4E79"/>
+  <text x="247" y="93" class="node-tag" fill="#1F4E79">02 · PRE-TOK</text>
+  <text x="247" y="109" class="node-h">24-Core UTF-8 FSM</text>
+  <text x="247" y="124.0" class="node-code">8.08 s @ 77.9 MB/s</text>
+  <text x="247" y="137.5" class="node-sub">3-digit split · CJK safe</text>
+  <path d="M 210 127 L 234 127" fill="none" stroke="#1F4E79" stroke-width="1.45" marker-end="url(#arr-blue)"/>
+  <rect x="460" y="76" width="186" height="102" rx="3" fill="#FCF6E8" stroke="#8C6516" stroke-width="1.2"/>
+  <rect x="460.6" y="76.6" width="184.8" height="3.2" rx="1.5" fill="#8C6516"/>
+  <text x="471" y="93" class="node-tag" fill="#8C6516">03 · FREQ</text>
+  <text x="471" y="109" class="node-h">Chunk Freq Table</text>
+  <text x="471" y="124.0" class="node-code">Top-K ≤ 1.5M chunks</text>
+  <text x="471" y="137.5" class="node-sub">Thread-local hash merge</text>
+  <path d="M 434 127 L 458 127" fill="none" stroke="#1F4E79" stroke-width="1.45" marker-end="url(#arr-blue)"/>
+  <rect x="672" y="76" width="214" height="102" rx="3" fill="url(#hatch-accent)" stroke="#B83B17" stroke-width="1.2"/>
+  <rect x="672.6" y="76.6" width="212.8" height="3.2" rx="1.5" fill="#B83B17"/>
+  <text x="683" y="93" class="node-tag" fill="#B83B17">04 · MERGE LOOP</text>
+  <text x="683" y="109" class="node-h">Max-Heap + Inverted Idx</text>
+  <text x="683" y="124.0" class="node-code">32,504 merges · 10.24 s</text>
+  <text x="683" y="137.5" class="node-sub">O(log V) local pair delta</text>
+  <path d="M 646 127 L 670 127" fill="none" stroke="#B83B17" stroke-width="1.45" marker-end="url(#arr-accent)"/>
+  <rect x="912" y="76" width="186" height="102" rx="3" fill="url(#hatch-pine)" stroke="#265D43" stroke-width="1.2"/>
+  <rect x="912.6" y="76.6" width="184.8" height="3.2" rx="1.5" fill="#265D43"/>
+  <text x="923" y="93" class="node-tag" fill="#265D43">05 · EXPORT</text>
+  <text x="923" y="109" class="node-h">FLNTTOK1 Binary</text>
+  <text x="923" y="124.0" class="node-code">.ftok · 969 KiB · 32,768 IDs</text>
+  <text x="923" y="137.5" class="node-sub">8 fixed ChatML IDs (0..7)</text>
+  <path d="M 886 127 L 910 127" fill="none" stroke="#265D43" stroke-width="1.45" marker-end="url(#arr-pine)"/>
+  <path d="M 852 178 L 852 214 L 706 214 L 706 180" fill="none" stroke="#B83B17" stroke-width="1.3" stroke-dasharray="4,2.5" marker-end="url(#arr-accent)"/>
+  <text x="779" y="232" text-anchor="middle" class="edge-lbl" fill="#B83B17" paint-order="stroke" stroke="#FFFFFF" stroke-width="4.5" stroke-linejoin="round">Update only adjacent pairs in touched chunks (×32,504)</text>
+  <rect x="22" y="204" width="590" height="58" rx="3" fill="#FAF8F4" stroke="#E2DDD2" stroke-width="1"/>
+  <text x="34" y="223" class="node-tag" fill="#1F4E79">IMMUTABLE VOCABULARY LAYOUT (32,768 IDS)</text>
+  <text x="34" y="240" class="node-code">IDs 0–7: Special ChatML  |  IDs 8–263: 256 Raw Bytes (0 UNK)  |  IDs 264–32767: 32,504 BPE Merges</text>
+  <text x="34" y="255" class="node-sub">Compression: EN 4.149 B/tok · ZH 4.188 B/tok · Code 2.960 B/tok — 100% lossless roundtrip across all UTF-8.</text>
+  <line x1="20" y1="286" x2="1100" y2="286" stroke="#E6E1D7" stroke-width="0.9"/>
+  <text x="20" y="304" class="foot-note"><tspan class="foot-b">Diagram 3.1:</tspan> From-scratch pure C++20 BPE training pipeline (src/tokenizer/bpe.cpp). Paired with thread-local Zipf caches, 24-core encoding reaches 411.26 MB/s.</text>
+</svg>

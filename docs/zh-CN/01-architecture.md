@@ -89,16 +89,9 @@ u64 estimate_params() const noexcept {
 
 ### 2.3 全链路张量与混合精度数据流
 
-```mermaid
-flowchart LR
-    A["输入 Token IDs (uint16 [B, T])"] --> B["词嵌入查表 (BF16 [B, T, D])"]
-    B --> C["Block x N: Pre-RMSNorm + GQA + QK-Norm + RoPE + FA-2"]
-    C --> D["Block x N: 融合残差加 + Pre-RMSNorm + SwiGLU"]
-    D --> E["Final RMSNorm + 共享 LM Head (BF16)"]
-    E --> F["融合分块 Cross-Entropy (FP32 LSE, ignore_index=-100)"]
-    F --> G["反向传播: BF16 激活梯度 / FP32 参数梯度无损累加"]
-    G --> H["Fused AdamW (FP32 Master + m, v -> 回写 BF16 权重)"]
-```
+<p align="center">
+  <img src="../assets/flow_01_transformer_zh.svg" alt="图 1.1：BF16 前向计算、原地分块交叉熵与 FP32 无损反向更新数据流" width="100%"/>
+</p>
 
 ---
 
@@ -233,19 +226,9 @@ if (!allow_high_vram_override()) {
 
 此外，训练主循环每完成一个优化器步，都会调用 `yield_if_needed()` 通过 `nvmlDeviceGetProcessUtilization`（commit `bd6b4e0`）按 PID 精确拆分 `self_sm_util_pct` 与 `other_sm_util_pct`（仅当驱动不支持进程级采样时回退整卡 `gpu_util_pct`）。这一升级源于 `kzhy` 首轮实训中抓出的真实工程暗坑：训练刚结束一步立刻读整卡 `gpu_util_pct` 会把自己刚跑完的 100% 算力误判为线上流量，白白休眠 `600 ms` 损耗约 25% 吞吐；按 PID 剥离后，线上闲时全速狂飙，一旦 `other_sm_util_pct >= yield_other_util_pct` 或 `free_vram < min_system_free_mb` 则立即分级礼让：
 
-```mermaid
-flowchart TD
-    S["优化器步结束: 调用 yield_if_needed()"] --> Q["查询 NVML 进程级快照 (other_sm_util_pct, free_vram)"]
-    Q --> C1{"剩余显存 free_vram < min_system_free_mb?"}
-    C1 -- "是 (低余量警报)" --> Y1["休眠 min(max_yield, max(4x base, 1000ms))"]
-    C1 -- "否" --> C2{"other_procs > 0 且 other_sm_util >= 85%?"}
-    C2 -- "是 (高竞争)" --> Y2["休眠 min(max_yield, 3x base)"]
-    C2 -- "否" --> C3{"other_procs > 0 且 other_sm_util >= 70%?"}
-    C3 -- "是 (中竞争)" --> Y3["休眠 min(max_yield, 2x base)"]
-    C3 -- "否" --> C4{"other_procs > 0 且 other_sm_util >= yield_other_util_pct?"}
-    C4 -- "是 (轻竞争)" --> Y4["休眠基础时长 yield_sleep_ms (200ms)"]
-    C4 -- "否 (邻近进程空闲)" --> N["返回 0ms — 零停顿全速继续"]
-```
+<p align="center">
+  <img src="../assets/flow_01_nvml_yield_zh.svg" alt="图 1.2：NvmlGuard::yield_if_needed() 按 PID 优先级礼让决策状态机" width="100%"/>
+</p>
 
 ---
 

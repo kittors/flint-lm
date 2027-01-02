@@ -89,16 +89,9 @@ u64 estimate_params() const noexcept {
 
 ### 2.3 End-to-End Tensor & Precision Flow
 
-```mermaid
-flowchart LR
-    A["Input IDs (uint16 [B, T])"] --> B["Embedding Lookup (BF16 [B, T, D])"]
-    B --> C["Block x N: Pre-RMSNorm + GQA + QK-Norm + RoPE + FA-2"]
-    C --> D["Block x N: Fused Residual + Pre-RMSNorm + SwiGLU"]
-    D --> E["Final RMSNorm + Tied LM Head (BF16)"]
-    E --> F["Fused Chunked Cross-Entropy (FP32 LSE, ignore_index=-100)"]
-    F --> G["Backward Pass: BF16 dAct / FP32 dWeight Accum"]
-    G --> H["Fused AdamW (FP32 Master + m, v -> BF16 Weights)"]
-```
+<p align="center">
+  <img src="../assets/flow_01_transformer_en.svg" alt="Diagram 1.1: End-to-End BF16 Forward, In-Place Chunked Cross-Entropy, and FP32 Backward Dataflow" width="100%"/>
+</p>
 
 ---
 
@@ -233,19 +226,9 @@ Before every static arena allocation, `check_allocation_allowed(requested_bytes,
 
 Between optimizer steps, `yield_if_needed()` dynamically queries per-PID GPU compute utilization via `nvmlDeviceGetProcessUtilization` (commit `bd6b4e0`), cleanly separating `self_sm_util_pct` from `other_sm_util_pct` (falling back to device-wide `gpu_util_pct` only when the driver does not expose per-process samples). This fixes a subtle real-world pitfall discovered during initial `kzhy` profiling: reading whole-card `gpu_util_pct` right after a training step mistakes FlintLM's own 100% SM burst for co-located production traffic and wastes 600 ms sleeping on an otherwise idle card. With per-PID separation, FlintLM runs at full speed when co-located services are idle while immediately yielding whenever `other_sm_util_pct >= yield_other_util_pct` or `free_vram < min_system_free_mb`:
 
-```mermaid
-flowchart TD
-    S["End of Optimizer Step: yield_if_needed()"] --> Q["Query NVML (other_sm_util_pct via ProcessUtil, free_vram)"]
-    Q --> C1{"free_vram < min_system_free_mb?"}
-    C1 -- "Yes (Low Headroom)" --> Y1["Sleep min(max_yield, max(4x base, 1000ms))"]
-    C1 -- "No" --> C2{"other_procs > 0 AND other_sm_util >= 85%?"}
-    C2 -- "Yes (Heavy Contention)" --> Y2["Sleep min(max_yield, 3x base)"]
-    C2 -- "No" --> C3{"other_procs > 0 AND other_sm_util >= 70%?"}
-    C3 -- "Yes (Moderate)" --> Y3["Sleep min(max_yield, 2x base)"]
-    C3 -- "No" --> C4{"other_procs > 0 AND other_sm_util >= yield_other_util_pct?"}
-    C4 -- "Yes (Light)" --> Y4["Sleep base yield_sleep_ms (200ms)"]
-    C4 -- "No (Other Procs Idle)" --> N["Return 0ms — Continue Immediately"]
-```
+<p align="center">
+  <img src="../assets/flow_01_nvml_yield_en.svg" alt="Diagram 1.2: NvmlGuard::yield_if_needed() Per-PID Priority Yield State Machine" width="100%"/>
+</p>
 
 ---
 

@@ -78,15 +78,9 @@
 $$m_{\text{new}} = \max(m_{\text{old}}, m_{\text{tile}}), \qquad \alpha = e^{m_{\text{old}} - m_{\text{new}}}, \qquad P = e^{S_{\text{tile}} - m_{\text{new}}}$$
 $$\ell_{\text{new}} = \alpha \ell_{\text{old}} + \sum_j P_j, \qquad O_{\text{new}} = \alpha O_{\text{old}} + P V_{\text{tile}}$$
 
-```mermaid
-flowchart LR
-    Q["Q 分块 [64, 64] (ldmatrix.x4 常驻寄存器)"] --> S["PTX mma.m16n8k16: S = Q @ K^T (零 smem 写)"]
-    K["双缓冲 K/V (cp.async -> 32 KiB XOR-Swizzle Smem)"] --> S
-    S --> SM["纯寄存器在线 Softmax -> BF16 P (彻底消灭 smem_SP)"]
-    K --> PV["ldmatrix.x4.trans 载入 V -> PTX mma O += P @ V (常驻 O 寄存器)"]
-    SM --> PV
-    PV --> OUT["最终归一化 O / l -> 写回全局 Out 与 FP32 LSE (3 blk/SM)"]
-```
+<p align="center">
+  <img src="../assets/flow_04_flashattn_v3_zh.svg" alt="图 4.1：FlashAttention-2 v3 全寄存器 PTX mma.m16n8k16 硬件数据通路" width="100%"/>
+</p>
 
 #### 基于真实 `nsys` 剖析的三代内核演进实录（v1 → v2 → v3）
 1. **v1 → v2（反向 `19.5 → 56.7 TFLOPS`）**：首轮 `nsys` 发现 **71.3% 的训练步耗时**卡在 FlashAttention-2 v1（GQA `n_kv_heads = 2` 波次尾差与共享内存转置）。v2 将前反向三内核重构为 4-Warp 寄存器常驻 WMMA（`0 B spill`、`0 atomicAdd`），将 `T=2048` 反向加速 **`2.91–3.84×`**。

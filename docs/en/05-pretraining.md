@@ -10,15 +10,9 @@ A production pretraining loop must solve four simultaneous systems problems with
 
 **FlintLM** implements the complete pretraining engine in four pure C++20/CUDA modules (`src/model/memory_arena.{hpp,cu}`, `src/model/transformer.{hpp,cu}`, `src/train/dataloader.{hpp,cu}`, `src/train/trainer.cu`) — zero Python, zero PyTorch, and **zero dynamic `cudaMalloc` calls inside the step loop**.
 
-```mermaid
-flowchart LR
-    FBIN[".fbin Shard (mmap Zero-Copy)"] --> DL["Async Pinned DataLoader (Double Buffer + cudaEvent H2D)"]
-    DL --> FWD["Forward Pass (BF16 Tensor Cores + Save L Layer Inputs)"]
-    FWD --> CE["Fused Chunked Cross-Entropy (In-Place BF16 dLogits)"]
-    CE --> BWD["Backward Pass (1-Layer Activation Recompute -> FP32 dWeight Accum)"]
-    BWD --> CLIP["Device-Side Global Grad Norm + Fused AdamW (FP32 Master/m/v -> BF16)"]
-    CLIP --> NVML["NvmlGuard Per-PID Yield + Structured TSV Telemetry + .fckpt"]
-```
+<p align="center">
+  <img src="../assets/flow_05_pretrain_loop_en.svg" alt="Diagram 5.1: Zero-Allocation Pretraining Step Loop — Async DMA, Selective Checkpointing & NvmlGuard" width="100%"/>
+</p>
 
 ### Core Systems Components
 1. **Static `MemoryArena` (`src/model/memory_arena.{hpp,cu}`)**: Pre-calculates every weight, FP32 master, FP32 gradient, AdamW `m/v`, activation checkpoint boundary, recompute scratchpad, and cuBLASLt workspace tensor at 256-byte alignment, passes the total byte count through `NvmlGuard::check_allocation_allowed()`, and performs a single contiguous allocation. If a config exceeds the budget, FlintLM refuses cleanly **before** touching CUDA memory.

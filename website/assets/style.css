@@ -86,8 +86,8 @@ html[data-theme="dark"] {
   --rule-booktabs:  rgba(236, 241, 246, 0.65);
 
   --shadow-modal:   0 28px 72px rgba(0, 0, 0, 0.62);
-  --fig-bg:         #F4F5F7;
-  --fig-filter:     brightness(0.92) contrast(1.03);
+  --fig-bg:         #EDEAE2;
+  --fig-filter:     brightness(0.94) contrast(1.02);
 
   /* Syntax highlighting (dark basalt palette) */
   --syn-kw:         #F07B56;
@@ -832,10 +832,10 @@ html[data-theme="dark"] .figure-frame {
   line-height: 1.5;
 }
 
-/* Mermaid diagrams */
+/* Mermaid diagrams (defensive fix: match proportional sans metrics so foreignObject never clips text) */
 .mermaid-wrap {
   margin: 24px 0;
-  padding: 18px 14px;
+  padding: 20px 18px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--r-sm);
   background: var(--bg-surface);
@@ -845,8 +845,9 @@ html[data-theme="dark"] .figure-frame {
 
 .mermaid {
   white-space: pre;
-  font-family: var(--font-mono);
-  font-size: 12px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.45;
   color: var(--ink-muted);
   text-align: left;
   display: inline-block;
@@ -859,9 +860,16 @@ html[data-theme="dark"] .figure-frame {
 }
 
 .mermaid-wrap svg {
-  min-width: 620px;
-  max-width: none;
+  min-width: 0;
+  max-width: 100%;
   height: auto;
+  font-family: var(--font-sans) !important;
+}
+
+.mermaid-wrap .nodeLabel,
+.mermaid-wrap .edgeLabel {
+  font-family: var(--font-sans) !important;
+  line-height: 1.4 !important;
 }
 
 /* KaTeX math blocks: centered when narrow, never clipped on left when wide */

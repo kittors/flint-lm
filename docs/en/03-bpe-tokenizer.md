@@ -31,14 +31,9 @@ Regex engines (`std::regex`) are notoriously slow and lack full Unicode property
 
 Naive BPE training rescans the entire corpus on each of `32,504` merges ($O(M \cdot N)$). FlintLM achieves **18.97 seconds** total training time on **`600.12 MiB` (`116,575` documents)** using three classic data-structure optimizations:
 
-```mermaid
-flowchart LR
-    CORP["600.12 MiB Balanced Mix (45% EN / 45% ZH / 10% Code)"] --> PT["24-Core UTF-8 Pre-Tokenizer (8.08s @ 77.9 MB/s)"]
-    PT --> DED["Unique Chunk Frequency Table (Top-K <= 1.5M Chunks)"]
-    DED --> PQ["Max-Heap Priority Queue + Pair -> Chunk Inverted Index"]
-    PQ --> MG["32,504 Incremental Local Merges (10.24s, No Full Rescan)"]
-    MG --> FTOK["Serialize FLNTTOK1 (.ftok · 969 KiB)"]
-```
+<p align="center">
+  <img src="../assets/flow_03_bpe_training_en.svg" alt="Diagram 3.1: Pure C++20 Byte-Level 32K BPE Incremental-Heap Training Architecture" width="100%"/>
+</p>
 
 1. **Pre-Tokenization Compression (`8.08s` @ `77.9 MB/s`)**: 24 worker threads pre-tokenize documents in parallel into local chunk frequency maps and merge them into a single deduplicated table (`max_unique_chunks = 1,500,000`, dropping singleton noise with `min_chunk_freq = 2`).
 2. **Incremental Inverted-Index Merging (`10.24s` for `32,504` merges)**: Maintains a max-heap over `(pair_freq, pair_id)` and an inverted posting list mapping each adjacent symbol pair `(a, b)` to only the unique chunks containing it. Merging the top pair updates only affected neighbor counts in-place — never rescanning untouched chunks — and caps piece length at `max_token_bytes = 32` to prevent junk long tokens.
