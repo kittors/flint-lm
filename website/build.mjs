@@ -276,11 +276,12 @@ function rewriteHref(href, lang, relBase) {
   return `${REPO_URL}/blob/main/${cleanRepoPath}`;
 }
 
-function renderInline(text, lang, relBase) {
-  const placeholders = [];
+function renderInline(text, lang, relBase, placeholders = null) {
+  const isRoot = placeholders === null;
+  const bag = placeholders || [];
   const stash = (html) => {
-    const idx = placeholders.length;
-    placeholders.push(html);
+    const idx = bag.length;
+    bag.push(html);
     return `\u0001P${idx}\u0001`;
   };
 
@@ -289,23 +290,23 @@ function renderInline(text, lang, relBase) {
   s = s.replace(/`([^`]+)`/g, (_, code) => stash(`<code>${escapeHtml(code)}</code>`));
   // Protect inline LaTeX math $...$ (single line, non-empty, not starting/ending with space)
   s = s.replace(/\$([^\n$]+?)\$/g, (m, inner) => {
-    if (/^\s|\s$/.test(inner) || /^\d/.test(inner) && !/[\\^_{}=+\-*/]/.test(inner)) return m;
+    if (/^\s|\s$/.test(inner) || (/^\d/.test(inner) && !/[\\^_{}=+\-*/]/.test(inner))) return m;
     return stash(`$${escapeHtml(inner)}$`);
   });
-  // Protect inline <sub>/<sup>/<br> tags if present
+  // Protect inline <sub>/<sup> tags if present
   s = s.replace(/<(sub|sup)>([\s\S]*?)<\/\1>/gi, (_, tag, inner) =>
-    stash(`<${tag.toLowerCase()}>${renderInline(inner, lang, relBase)}</${tag.toLowerCase()}>`)
+    stash(`<${tag.toLowerCase()}>${renderInline(inner, lang, relBase, bag)}</${tag.toLowerCase()}>`)
   );
   // Images inline
   s = s.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt, src) => {
     const url = rewriteHref(src, lang, relBase);
     return stash(`<img src="${escapeHtml(url)}" alt="${escapeHtml(alt)}" loading="lazy"/>`);
   });
-  // Links
+  // Links (share placeholder bag so [`code`](url) resolves cleanly with zero undefined)
   s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, href) => {
     const url = rewriteHref(href.trim(), lang, relBase);
     const ext = /^https?:/.test(url) ? ' target="_blank" rel="noopener noreferrer"' : "";
-    return stash(`<a href="${escapeHtml(url)}"${ext}>${renderInline(label, lang, relBase)}</a>`);
+    return stash(`<a href="${escapeHtml(url)}"${ext}>${renderInline(label, lang, relBase, bag)}</a>`);
   });
 
   // Escape remaining raw HTML entities
@@ -315,7 +316,14 @@ function renderInline(text, lang, relBase) {
   s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
 
-  return s.replace(/\u0001P(\d+)\u0001/g, (_, i) => placeholders[Number(i)]);
+  if (!isRoot) return s;
+  // Iteratively expand nested placeholders from outer to inner
+  let prev;
+  do {
+    prev = s;
+    s = s.replace(/\u0001P(\d+)\u0001/g, (_, i) => bag[Number(i)] ?? "");
+  } while (s !== prev);
+  return s;
 }
 
 function renderFigure(src, alt, lang, relBase) {
@@ -483,19 +491,48 @@ function parseMarkdown(mdRaw, lang, relBase) {
       continue;
     }
 
-    // Blockquote
+    // Blockquote (supports nested display math $$...$$ cleanly inside quotes)
     if (/^>\s?/.test(trimmed)) {
       const qLines = [];
       while (i < lines.length && /^>\s?/.test(lines[i].trim())) {
         qLines.push(lines[i].trim().replace(/^>\s?/, ""));
         i++;
       }
-      const qHtml = qLines
-        .join("\n")
-        .split(/\n{2,}/)
-        .map((p) => `<p>${renderInline(p.replace(/\n/g, " "), lang, relBase)}</p>`)
-        .join("");
-      out.push(`<blockquote>${qHtml}</blockquote>`);
+      const blocks = [];
+      let qi = 0;
+      while (qi < qLines.length) {
+        const qt = qLines[qi].trim();
+        if (!qt) { qi++; continue; }
+        if (/^\$\$/.test(qt)) {
+          let mathBuf = [];
+          if (qt.length > 2 && qt.endsWith("$$")) {
+            mathBuf.push(qt.slice(2, -2).trim());
+            qi++;
+          } else {
+            const first = qt.slice(2).trim();
+            if (first) mathBuf.push(first);
+            qi++;
+            while (qi < qLines.length && !qLines[qi].trim().endsWith("$$")) {
+              mathBuf.push(qLines[qi]);
+              qi++;
+            }
+            if (qi < qLines.length) {
+              const last = qLines[qi].trim().slice(0, -2).trim();
+              if (last) mathBuf.push(last);
+              qi++;
+            }
+          }
+          blocks.push(`<div class="math-display">$$\n${escapeHtml(mathBuf.join("\n"))}\n$$</div>`);
+          continue;
+        }
+        const pBuf = [];
+        while (qi < qLines.length && qLines[qi].trim() && !/^\$\$/.test(qLines[qi].trim())) {
+          pBuf.push(qLines[qi].trim());
+          qi++;
+        }
+        blocks.push(`<p>${renderInline(pBuf.join(" "), lang, relBase)}</p>`);
+      }
+      out.push(`<blockquote>${blocks.join("\n")}</blockquote>`);
       continue;
     }
 
@@ -680,11 +717,11 @@ function renderShell({ lang, activeSlug, pageTitle, description, relBase, switch
   const mathAssets = hasMath
     ? `<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>`
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous" onload="window.__flintTryMath&&window.__flintTryMath()"></script>`
     : "";
 
   const mermaidScript = hasMermaid
-    ? `<script defer src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js" crossorigin="anonymous"></script>`
+    ? `<script async src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js" crossorigin="anonymous" onload="window.__flintTryMermaid&&window.__flintTryMermaid()"></script>`
     : "";
 
   return `<!DOCTYPE html>
@@ -780,7 +817,7 @@ function renderShell({ lang, activeSlug, pageTitle, description, relBase, switch
   </div>
 
   <script>window.FLINT_SITE = { base: ${JSON.stringify(relBase)}, lang: ${JSON.stringify(htmlLang)} };</script>
-  <script defer src="${relBase}assets/app.js"></script>
+  <script src="${relBase}assets/app.js"></script>
 </body>
 </html>`;
 }
@@ -1012,11 +1049,13 @@ function build() {
       const tocHtml = `
 <aside class="toc-rail" aria-label="${isZh ? "本页目录" : "On this page"}">
   <div class="toc-heading">${isZh ? "本页目录" : "On this page"}</div>
-  <ul class="toc-list">
-    ${parsed.toc
-      .map((item) => `<li class="toc-l${item.level}"><a href="#${item.id}">${escapeHtml(item.text)}</a></li>`)
-      .join("\n    ")}
-  </ul>
+  <div class="toc-scroll" id="toc-scroll">
+    <ul class="toc-list">
+      ${parsed.toc
+        .map((item) => `<li class="toc-l${item.level}"><a href="#${item.id}">${escapeHtml(item.text)}</a></li>`)
+        .join("\n      ")}
+    </ul>
+  </div>
   <div class="toc-meta">
     <a href="${ghSrc}" target="_blank" rel="noopener noreferrer">${iconSvg("github", 14)} <span>${isZh ? "在 GitHub 查看源码" : "View Markdown on GitHub"}</span></a>
     <a href="${relBase}${otherLang}/${ch.slug}/">${iconSvg("translate", 14)} <span>${isZh ? "Read in English" : "切换为简体中文"}</span></a>

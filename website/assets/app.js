@@ -43,8 +43,9 @@
     backdrop.addEventListener("click", closeDrawer);
   }
 
-  // 3. Reading progress bar + active TOC highlight
+  // 3. Reading progress bar + active TOC highlight + smooth TOC auto-scroll into viewport
   const progressBar = document.getElementById("read-progress");
+  const tocScroll = document.getElementById("toc-scroll");
   const tocLinks = Array.from(document.querySelectorAll(".toc-list a"));
   const headings = tocLinks
     .map((a) => {
@@ -53,21 +54,72 @@
     })
     .filter((item) => item && item.el);
 
+  let lastActiveToc = null;
+  let tocSettleTimer = null;
+  function updateVerticalFade(el) {
+    if (!el) return;
+    const overflow = el.scrollHeight - el.clientHeight;
+    if (overflow <= 2) {
+      el.classList.remove("vscroll-fade-top", "vscroll-fade-bottom", "vscroll-fade-both");
+      return;
+    }
+    const canTop = el.scrollTop > 2;
+    const canBot = el.scrollTop + el.clientHeight < el.scrollHeight - 2;
+    el.classList.toggle("vscroll-fade-both", canTop && canBot);
+    el.classList.toggle("vscroll-fade-top", canTop && !canBot);
+    el.classList.toggle("vscroll-fade-bottom", !canTop && canBot);
+  }
+
+  function keepTocItemVisible(linkEl) {
+    if (!tocScroll || !linkEl) return;
+    const maxScroll = Math.max(0, tocScroll.scrollHeight - tocScroll.clientHeight);
+    if (maxScroll <= 2) return;
+    const cRect = tocScroll.getBoundingClientRect();
+    const aRect = linkEl.getBoundingClientRect();
+    const margin = 56;
+    if (aRect.top < cRect.top + margin || aRect.bottom > cRect.bottom - margin) {
+      const delta = (aRect.top + aRect.height / 2) - (cRect.top + cRect.height / 2);
+      const target = Math.max(0, Math.min(maxScroll, tocScroll.scrollTop + delta));
+      tocScroll.scrollTo({
+        top: target,
+        behavior: "smooth",
+      });
+    }
+  }
+
+  if (tocScroll) {
+    tocScroll.addEventListener("scroll", () => updateVerticalFade(tocScroll), { passive: true });
+    updateVerticalFade(tocScroll);
+  }
+
   function onScroll() {
+    const docEl = document.documentElement;
+    const max = docEl.scrollHeight - window.innerHeight;
     if (progressBar) {
-      const max = document.documentElement.scrollHeight - window.innerHeight;
       const pct = max > 0 ? Math.min(100, Math.max(0, (window.scrollY / max) * 100)) : 0;
       progressBar.style.width = pct.toFixed(1) + "%";
     }
     if (headings.length) {
-      const y = window.scrollY + 110;
       let active = headings[0];
-      for (const h of headings) {
-        if (h.el.offsetTop <= y) active = h;
+      if (max > 0 && window.scrollY >= max - 4) {
+        active = headings[headings.length - 1];
+      } else {
+        for (const h of headings) {
+          if (h.el.getBoundingClientRect().top <= 120) active = h;
+        }
       }
       for (const h of headings) {
         h.a.classList.toggle("active", h === active);
       }
+      if (active.a !== lastActiveToc) {
+        lastActiveToc = active.a;
+        keepTocItemVisible(active.a);
+      }
+      if (tocSettleTimer) clearTimeout(tocSettleTimer);
+      tocSettleTimer = setTimeout(() => {
+        if (lastActiveToc) keepTocItemVisible(lastActiveToc);
+        updateVerticalFade(tocScroll);
+      }, 120);
     }
   }
   window.addEventListener("scroll", onScroll, { passive: true });
@@ -249,7 +301,64 @@
     }
   });
 
-  // 7. Mermaid theme-aware re-rendering (only if mermaid blocks exist)
+  // 7. Dynamic left/right edge fade masks for all horizontally scrollable elements
+  const fadeTargets = new Set();
+  function updateFade(el) {
+    const overflow = el.scrollWidth - el.clientWidth;
+    if (overflow <= 2) {
+      el.classList.remove("scroll-fade-left", "scroll-fade-right", "scroll-fade-both");
+      return;
+    }
+    const canLeft = el.scrollLeft > 2;
+    const canRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    el.classList.toggle("scroll-fade-both", canLeft && canRight);
+    el.classList.toggle("scroll-fade-left", canLeft && !canRight);
+    el.classList.toggle("scroll-fade-right", !canLeft && canRight);
+  }
+
+  const ro = typeof ResizeObserver !== "undefined"
+    ? new ResizeObserver((entries) => {
+        for (const entry of entries) updateFade(entry.target);
+      })
+    : null;
+
+  function registerScrollFades() {
+    const els = document.querySelectorAll(".table-wrap, .math-display, .mermaid-wrap, .code-block pre");
+    els.forEach((el) => {
+      if (!fadeTargets.has(el)) {
+        fadeTargets.add(el);
+        el.addEventListener("scroll", () => updateFade(el), { passive: true });
+        if (ro) ro.observe(el);
+      }
+      updateFade(el);
+    });
+    // Also cover any standalone .katex-display not wrapped in .math-display
+    document.querySelectorAll(".prose .katex-display").forEach((kd) => {
+      if (kd.closest(".math-display")) return;
+      if (!fadeTargets.has(kd)) {
+        fadeTargets.add(kd);
+        kd.addEventListener("scroll", () => updateFade(kd), { passive: true });
+        if (ro) ro.observe(kd);
+      }
+      updateFade(kd);
+    });
+  }
+  window.addEventListener("resize", () => {
+    fadeTargets.forEach(updateFade);
+    updateVerticalFade(tocScroll);
+  }, { passive: true });
+
+  // Ensure active sidebar item stays inside sidebar viewport on load
+  const activeNav = sidebar?.querySelector(".nav-link.active");
+  if (sidebar && activeNav) {
+    const sRect = sidebar.getBoundingClientRect();
+    const nRect = activeNav.getBoundingClientRect();
+    if (nRect.top < sRect.top + 32 || nRect.bottom > sRect.bottom - 32) {
+      sidebar.scrollTop += (nRect.top + nRect.height / 2) - (sRect.top + sRect.height / 2);
+    }
+  }
+
+  // 8. Async non-blocking Mermaid & KaTeX hooks
   const mermaidSources = Array.from(document.querySelectorAll(".mermaid")).map((el) => ({
     el,
     code: el.textContent || "",
@@ -292,21 +401,39 @@
         .render(`flint-mmd-${idx}-${Date.now()}`, code)
         .then(({ svg }) => {
           el.innerHTML = svg;
+          registerScrollFades();
         })
         .catch(() => {});
     });
   }
 
+  let mathRendered = false;
+  function tryRenderMath() {
+    if (mathRendered || !window.katex || !window.renderMathInElement) return;
+    mathRendered = true;
+    window.renderMathInElement(document.body, {
+      delimiters: [
+        { left: "$$", right: "$$", display: true },
+        { left: "$", right: "$", display: false },
+      ],
+      throwOnError: false,
+    });
+    registerScrollFades();
+    setTimeout(registerScrollFades, 200);
+  }
+
+  window.__flintTryMath = tryRenderMath;
+  window.__flintTryMermaid = () => renderMermaidForTheme(root.getAttribute("data-theme") || "light");
+
+  // Run immediately without waiting on external CDNs
+  registerScrollFades();
+  updateVerticalFade(tocScroll);
+  tryRenderMath();
+  renderMermaidForTheme(root.getAttribute("data-theme") || "light");
   window.addEventListener("load", () => {
+    tryRenderMath();
     renderMermaidForTheme(root.getAttribute("data-theme") || "light");
-    if (window.renderMathInElement) {
-      window.renderMathInElement(document.body, {
-        delimiters: [
-          { left: "$$", right: "$$", display: true },
-          { left: "$", right: "$", display: false },
-        ],
-        throwOnError: false,
-      });
-    }
+    registerScrollFades();
+    updateVerticalFade(tocScroll);
   });
 })();

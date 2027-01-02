@@ -109,6 +109,7 @@ html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-size-adjust: 100%;
+  overscroll-behavior-y: none;
 }
 
 body {
@@ -120,6 +121,7 @@ body {
   touch-action: manipulation;
   max-width: 100vw;
   overflow-x: clip;
+  overscroll-behavior-y: none;
 }
 
 html[lang="zh-CN"] body {
@@ -155,16 +157,19 @@ a {
   transition: width 80ms linear;
 }
 
-/* Top navigation bar */
+/* Top navigation bar — fixed to viewport so macOS overscroll never bounces header */
 .topbar {
-  position: sticky;
+  position: fixed;
   top: 0;
+  left: 0;
+  right: 0;
   height: var(--topbar-h);
   z-index: 90;
   background: var(--bg-topbar);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border-subtle);
+  transform: translateZ(0);
 }
 
 .topbar-inner {
@@ -303,9 +308,10 @@ html[data-theme="dark"] .theme-icon-moon { display: none; }
   width: 100%;
   max-width: 1480px;
   margin: 0 auto;
+  padding-top: var(--topbar-h);
   display: grid;
   grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--toc-w);
-  min-height: calc(100vh - var(--topbar-h));
+  min-height: 100vh;
 }
 
 .shell.is-home {
@@ -322,6 +328,17 @@ html[data-theme="dark"] .theme-icon-moon { display: none; }
   border-right: 1px solid var(--border-subtle);
   padding: 22px 14px 36px;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-subtle) transparent;
+}
+
+.sidebar::-webkit-scrollbar {
+  width: 4px;
+}
+
+.sidebar::-webkit-scrollbar-thumb {
+  background: var(--border-subtle);
+  border-radius: 999px;
 }
 
 .nav-group {
@@ -558,6 +575,9 @@ html[lang="en"] .prose h2 {
   border-radius: 0 var(--r-xs) var(--r-xs) 0;
   color: var(--ink-body);
   font-size: 14.8px;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .prose blockquote p:last-child {
@@ -649,11 +669,65 @@ html[lang="en"] .prose h2 {
 .tok-fn   { color: var(--syn-fn); }
 .tok-pp   { color: var(--syn-pp); }
 
+/* Horizontal smooth scrolling with dynamic left/right edge fade masks */
+.table-wrap,
+.math-display,
+.mermaid-wrap,
+.code-block pre,
+.prose .katex-display {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.table-wrap::-webkit-scrollbar,
+.math-display::-webkit-scrollbar,
+.mermaid-wrap::-webkit-scrollbar,
+.code-block pre::-webkit-scrollbar,
+.prose .katex-display::-webkit-scrollbar {
+  height: 5px;
+}
+
+.table-wrap::-webkit-scrollbar-track,
+.math-display::-webkit-scrollbar-track,
+.mermaid-wrap::-webkit-scrollbar-track,
+.code-block pre::-webkit-scrollbar-track,
+.prose .katex-display::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.table-wrap::-webkit-scrollbar-thumb,
+.math-display::-webkit-scrollbar-thumb,
+.mermaid-wrap::-webkit-scrollbar-thumb,
+.code-block pre::-webkit-scrollbar-thumb,
+.prose .katex-display::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+.scroll-fade-right {
+  -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 44px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 44px), transparent 100%);
+}
+
+.scroll-fade-left {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 44px, #000 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 44px, #000 100%);
+}
+
+.scroll-fade-both {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 38px, #000 calc(100% - 38px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 38px, #000 calc(100% - 38px), transparent 100%);
+}
+
 /* Booktabs-inspired academic tables */
 .table-wrap {
   margin: 22px 0;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
+  padding-bottom: 4px;
 }
 
 .prose table {
@@ -769,18 +843,48 @@ html[data-theme="dark"] .figure-frame {
   text-align: center;
 }
 
+.mermaid {
+  white-space: pre;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-muted);
+  text-align: left;
+  display: inline-block;
+}
+
+.mermaid:has(svg) {
+  white-space: normal;
+  display: block;
+  text-align: center;
+}
+
 .mermaid-wrap svg {
   min-width: 620px;
   max-width: none;
   height: auto;
 }
 
-/* KaTeX math blocks */
+/* KaTeX math blocks: centered when narrow, never clipped on left when wide */
 .math-display {
-  margin: 20px 0;
-  overflow-x: auto;
-  padding: 4px 0;
+  margin: 18px 0;
+  padding: 6px 2px 8px;
+}
+
+.prose blockquote .math-display {
+  margin: 10px 0 2px;
+}
+
+.math-display .katex-display {
+  margin: 0 !important;
+  overflow: visible !important;
+  width: max-content;
+  min-width: 100%;
   text-align: center;
+  padding: 2px 10px;
+}
+
+.prose .katex-display > .katex {
+  white-space: nowrap;
 }
 
 /* Borderless previous / next text pager (lightweight monograph pattern) */
@@ -832,24 +936,61 @@ html[data-theme="dark"] .figure-frame {
   }
 }
 
-/* Right TOC rail */
+/* Right TOC rail — pinned header & footer, independently scrolling middle with vertical edge fade */
 .toc-rail {
   position: sticky;
   top: var(--topbar-h);
   height: calc(100vh - var(--topbar-h));
-  overflow-y: auto;
-  padding: 36px 18px 36px 12px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 28px 18px 24px 12px;
   font-size: 12.6px;
 }
 
 .toc-heading {
+  flex-shrink: 0;
   font-family: var(--font-mono);
   font-size: 10.5px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ink-subtle);
-  margin-bottom: 10px;
+  padding-bottom: 10px;
+}
+
+.toc-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 4px 10px 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-subtle) transparent;
+}
+
+.toc-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+
+.toc-scroll::-webkit-scrollbar-thumb {
+  background: var(--border-subtle);
+  border-radius: 999px;
+}
+
+.vscroll-fade-bottom {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 34px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 34px), transparent 100%);
+}
+
+.vscroll-fade-top {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 34px, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 34px, #000 100%);
+}
+
+.vscroll-fade-both {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
 }
 
 .toc-list {
@@ -888,8 +1029,9 @@ html[data-theme="dark"] .figure-frame {
 }
 
 .toc-meta {
-  margin-top: 24px;
-  padding-top: 16px;
+  flex-shrink: 0;
+  margin-top: 12px;
+  padding-top: 14px;
   border-top: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
