@@ -661,7 +661,6 @@ function renderSidebar(lang, activeSlug, relBase) {
 function renderShell({ lang, activeSlug, pageTitle, description, relBase, switchHref, bodyHtml, tocHtml, hasMath, hasMermaid, isHome }) {
   const isZh = lang === "zh";
   const htmlLang = isZh ? "zh-CN" : "en";
-  const switchLabel = isZh ? "EN" : "中文";
   const targetLangCode = isZh ? "en" : "zh-CN";
   const searchPlaceholder = isZh ? "搜索章节、算子、报错或配置..." : "Search chapters, kernels, fixes, configs...";
   const searchBtnText = isZh ? "搜索文档" : "Search docs";
@@ -729,9 +728,8 @@ function renderShell({ lang, activeSlug, pageTitle, description, relBase, switch
           <span>${searchBtnText}</span>
           <kbd>⌘K</kbd>
         </button>
-        <a class="lang-btn" id="lang-switch" data-target-lang="${targetLangCode}" href="${switchHref}" aria-label="${isZh ? "Switch to English" : "切换为中文"}">
-          ${iconSvg("translate", 15)}
-          <span>${switchLabel}</span>
+        <a class="icon-btn" id="lang-switch" data-target-lang="${targetLangCode}" href="${switchHref}" title="${isZh ? "Switch to English" : "切换为简体中文"}" aria-label="${isZh ? "Switch to English" : "切换为简体中文"}">
+          ${iconSvg("translate", 18)}
         </a>
         <button type="button" class="icon-btn" id="theme-toggle" aria-label="${isZh ? "切换明暗主题" : "Toggle color theme"}">
           <span class="theme-icon-moon">${iconSvg("moon", 18)}</span>
