@@ -16,6 +16,7 @@
 
 <br/>
 
+[![Docs](https://img.shields.io/badge/Docs-Online%20EN%2FZH-B83B17?style=flat-square&labelColor=1F2937)](https://kittors.github.io/flint-lm/)
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-1F4E79?style=flat-square&labelColor=1F2937)](Makefile)
 [![CUDA](https://img.shields.io/badge/CUDA-sm__80%20%E2%86%92%20sm__120a-2E6B4E?style=flat-square&labelColor=1F2937)](Makefile)
 [![Python Runtime](https://img.shields.io/badge/Python%20Runtime-0%25-A63A24?style=flat-square&labelColor=1F2937)](docs/en/01-architecture.md)
@@ -24,7 +25,7 @@
 
 <br/>
 
-**English** · [**简体中文**](README.zh-CN.md)
+**English** · [**简体中文**](README.zh-CN.md) · [**Live Docs**](https://kittors.github.io/flint-lm/en/)
 &nbsp;&nbsp;|&nbsp;&nbsp;
 [Architecture](#system-architecture) · [Models & VRAM](#model-family--static-vram-engineering) · [Benchmarks](#verified-benchmarks) · [Quickstart](#quickstart) · [Manual](#bilingual-engineering-manual) · [Citation](#citation)
 
@@ -254,6 +255,7 @@ Every milestone is documented symmetrically in **English** and **Chinese**, cove
 | **05** | **Pretraining Engine: Mixed Precision & Real Convergence** | [05-pretraining.md](docs/en/05-pretraining.md) | [05-pretraining.md](docs/zh-CN/05-pretraining.md) | Fig. 6 | ✅ Final Verified |
 | **06** | **Post-Training Alignment: ChatML SFT & Anti-Drift DPO** | [06-sft-and-dpo.md](docs/en/06-sft-and-dpo.md) | [06-sft-and-dpo.md](docs/zh-CN/06-sft-and-dpo.md) | Fig. 7 | ✅ Final Verified |
 | **07** | **Quantization, CUDA Graph Server & Peer Benchmarks** | [07-inference-and-benchmarks.md](docs/en/07-inference-and-benchmarks.md) | [07-inference-and-benchmarks.md](docs/zh-CN/07-inference-and-benchmarks.md) | Fig. 8 | ✅ Final Verified |
+| **08** | **Hard Problems, Postmortems & Full Engineering Path** | [08-engineering-postmortems.md](docs/en/08-engineering-postmortems.md) | [08-engineering-postmortems.md](docs/zh-CN/08-engineering-postmortems.md) | Fig. 9 | ✅ Final Verified |
 
 ---
 

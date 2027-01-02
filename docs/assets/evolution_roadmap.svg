@@ -1,0 +1,178 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 560" width="1140" height="560" role="img" aria-label="Figure 9: FlintLM Throughput Evolution and Engineering Path">
+  <title>Figure 9: FlintLM Throughput Evolution and Staged Engineering Path</title>
+  <defs>
+    <marker id="arr-k" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="6.5" markerHeight="5.2" orient="auto-start-reverse">
+      <path d="M 0.5 0.8 L 9.5 4 L 0.5 7.2 L 2.4 4 Z" fill="#111827"/>
+    </marker>
+    <pattern id="h-blue" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="#E3EDF6"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#1F4E79" stroke-width="0.9" opacity="0.45"/>
+    </pattern>
+    <pattern id="h-brick" width="6" height="6" patternTransform="rotate(-45 0 0)" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="#F7E4DF"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#A63A24" stroke-width="0.9" opacity="0.45"/>
+    </pattern>
+    <pattern id="h-pine" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="#E2F0E7"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#2E6B4E" stroke-width="0.9" opacity="0.45"/>
+    </pattern>
+  </defs>
+  <style>
+    .panel-lbl  { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 11.2px; font-weight: 700; fill: #111827; }
+    .box-title  { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 10.2px; font-weight: 700; fill: #111827; }
+    .box-sub    { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 9.0px; fill: #374151; }
+    .axis-lbl   { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 9.4px; fill: #111827; }
+    .tick       { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 8.6px; fill: #374151; }
+    .code       { font-family: 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 8.6px; fill: #111827; }
+    .code-muted { font-family: 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 8.1px; fill: #4B5563; }
+    .caption    { font-family: 'Times New Roman', 'STIX Two Text', Georgia, serif; font-size: 10.5px; fill: #1F2937; }
+    .cap-bold   { font-family: 'Times New Roman', 'STIX Two Text', Georgia, serif; font-size: 10.5px; font-weight: 700; fill: #111827; }
+  </style>
+
+  <rect x="0.5" y="0.5" width="1139" height="559" rx="2" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+
+  <!-- ================= PANEL (a): PGFPlots Throughput Bar Chart ================= -->
+  <text x="26" y="28" class="panel-lbl">(a) Flint-320M Training Throughput Progression (RTX PRO 6000 sm_120a, T = 1024, Hard Cap ≤ 15 GiB)</text>
+
+  <!-- Plot area: x=90..1096 (w=1006), y=52..238 (h=186), Y range 0..100K tok/s -->
+  <line x1="90" y1="238" x2="1096" y2="238" stroke="#111827" stroke-width="1.15"/>
+  <line x1="90" y1="52" x2="90" y2="238" stroke="#111827" stroke-width="1.15"/>
+
+  <!-- Horizontal dashed gridlines & Y ticks -->
+  <line x1="90" y1="200.8" x2="1096" y2="200.8" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="85.5" y1="200.8" x2="90" y2="200.8" stroke="#111827" stroke-width="1"/>
+  <text x="80" y="203.8" text-anchor="end" class="tick">20K</text>
+
+  <line x1="90" y1="163.6" x2="1096" y2="163.6" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="85.5" y1="163.6" x2="90" y2="163.6" stroke="#111827" stroke-width="1"/>
+  <text x="80" y="166.6" text-anchor="end" class="tick">40K</text>
+
+  <line x1="90" y1="126.4" x2="1096" y2="126.4" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="85.5" y1="126.4" x2="90" y2="126.4" stroke="#111827" stroke-width="1"/>
+  <text x="80" y="129.4" text-anchor="end" class="tick">60K</text>
+
+  <line x1="90" y1="89.2" x2="1096" y2="89.2" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="85.5" y1="89.2" x2="90" y2="89.2" stroke="#111827" stroke-width="1"/>
+  <text x="80" y="92.2" text-anchor="end" class="tick">80K</text>
+
+  <line x1="90" y1="52" x2="1096" y2="52" stroke="#E5E7EB" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>
+  <line x1="85.5" y1="52" x2="90" y2="52" stroke="#111827" stroke-width="1"/>
+  <text x="80" y="55" text-anchor="end" class="tick">100K</text>
+
+  <text x="80" y="241" text-anchor="end" class="tick">0</text>
+  <text x="34" y="145" text-anchor="middle" transform="rotate(-90 34 145)" class="axis-lbl">Throughput (tok/s)</text>
+
+  <!-- 5 measured bars (value in K -> height = val * 1.86):
+       1: 28.0K (v1 naive FA-2, k=1)       -> h=52.1,  y=185.9
+       2: 57.3K (v2 4-warp FA-2, k=1)      -> h=106.6, y=131.4
+       3: 72.9K (v3 PTX mma FA-2, k=1)     -> h=135.6, y=102.4
+       4: 80.6K (v3 + selective ckpt k=2)  -> h=149.9, y=88.1
+       5: 89.7K (v3 + zero-recomp k=0)     -> h=166.8, y=71.2
+  -->
+  <!-- Bar 1 -->
+  <rect x="135" y="185.9" width="118" height="52.1" fill="#E5E7EB" stroke="#374151" stroke-width="1.1"/>
+  <text x="194" y="179" text-anchor="middle" class="code" font-weight="700">28.0K  (1.00×)</text>
+  <text x="194" y="253" text-anchor="middle" class="box-title" font-size="9.2">FA-2 v1 (k=1)</text>
+  <text x="194" y="266" text-anchor="middle" class="code-muted">7.89 GiB · 53.7 TF</text>
+
+  <!-- Bar 2 -->
+  <rect x="331" y="131.4" width="118" height="106.6" fill="url(#h-blue)" stroke="#1F4E79" stroke-width="1.1"/>
+  <text x="390" y="124.5" text-anchor="middle" class="code" font-weight="700">57.3K  (2.05×)</text>
+  <text x="390" y="253" text-anchor="middle" class="box-title" font-size="9.2">FA-2 v2 (k=1)</text>
+  <text x="390" y="266" text-anchor="middle" class="code-muted">7.89 GiB · 109.8 TF</text>
+
+  <!-- Bar 3 -->
+  <rect x="527" y="102.4" width="118" height="135.6" fill="url(#h-pine)" stroke="#2E6B4E" stroke-width="1.1"/>
+  <text x="586" y="95.5" text-anchor="middle" class="code" font-weight="700">72.9K  (2.60×)</text>
+  <text x="586" y="253" text-anchor="middle" class="box-title" font-size="9.2">FA-2 v3 PTX (k=1)</text>
+  <text x="586" y="266" text-anchor="middle" class="code-muted">7.89 GiB · 139.7 TF</text>
+
+  <!-- Bar 4 -->
+  <rect x="723" y="88.1" width="118" height="149.9" fill="url(#h-brick)" stroke="#A63A24" stroke-width="1.1"/>
+  <text x="782" y="81.2" text-anchor="middle" class="code" font-weight="700">80.6K  (2.88×)</text>
+  <text x="782" y="253" text-anchor="middle" class="box-title" font-size="9.2">FA-2 v3 + Ckpt (k=2)</text>
+  <text x="782" y="266" text-anchor="middle" class="code-muted">13.36 GiB · 154.3 TF</text>
+
+  <!-- Bar 5 -->
+  <rect x="919" y="71.2" width="118" height="166.8" fill="#A63A24" stroke="#7C2D12" stroke-width="1.1"/>
+  <text x="978" y="64.3" text-anchor="middle" class="code" font-weight="700" style="fill:#A63A24">89.7K  (3.20×)</text>
+  <text x="978" y="253" text-anchor="middle" class="box-title" font-size="9.2">FA-2 v3 + Zero-Recomp</text>
+  <text x="978" y="266" text-anchor="middle" class="code-muted">12.28 GiB · 171.8 TF</text>
+
+  <!-- ================= PANEL (b): Staged Engineering & Postmortem Path ================= -->
+  <text x="26" y="302" class="panel-lbl">(b) Five-Stage Gated Engineering Path &amp; Key Root-Cause Fixes</text>
+
+  <!-- 5 boxes across x=26..1114 (each w=200, gap=22 -> 5*200 + 4*22 = 1088) -->
+  <!-- Box 1: M0 -->
+  <rect x="26" y="318" width="200" height="164" rx="1.5" fill="#FFFFFF" stroke="#374151" stroke-width="1.15"/>
+  <rect x="26.6" y="318.6" width="198.8" height="28" fill="#F3F4F6"/>
+  <line x1="26" y1="346.6" x2="226" y2="346.6" stroke="#374151" stroke-width="0.8"/>
+  <text x="35" y="336" class="box-title">M0 · Guard &amp; Contracts</text>
+  <text x="35" y="365" class="box-sub">Issue: whole-GPU util caused</text>
+  <text x="35" y="379" class="box-sub">self-yield throttling.</text>
+  <text x="35" y="401" class="box-sub" font-weight="700">Fix: per-PID NVML sampling</text>
+  <text x="35" y="415" class="box-sub">+ 15 GiB pre-alloc gate.</text>
+  <line x1="34" y1="454" x2="218" y2="454" stroke="#E5E7EB" stroke-width="0.8"/>
+  <text x="126" y="471" text-anchor="middle" class="code-muted">0 OOM · 1 yield in 2.1K steps</text>
+
+  <line x1="226" y1="400" x2="245" y2="400" stroke="#111827" stroke-width="1.15" marker-end="url(#arr-k)"/>
+
+  <!-- Box 2: M1 -->
+  <rect x="248" y="318" width="200" height="164" rx="1.5" fill="#FFFFFF" stroke="#2E6B4E" stroke-width="1.15"/>
+  <rect x="248.6" y="318.6" width="198.8" height="28" fill="#EFF6F1"/>
+  <line x1="248" y1="346.6" x2="448" y2="346.6" stroke="#2E6B4E" stroke-width="0.8"/>
+  <text x="257" y="336" class="box-title">M1 · Data &amp; 32K BPE</text>
+  <text x="257" y="365" class="box-sub">Issue: Parquet corpora &amp;</text>
+  <text x="257" y="379" class="box-sub">eval benchmark leakage.</text>
+  <text x="257" y="401" class="box-sub" font-weight="700">Fix: C++20 Thrift/Parquet</text>
+  <text x="257" y="415" class="box-sub">+ 13-gram decontam filter.</text>
+  <line x1="256" y1="454" x2="440" y2="454" stroke="#E5E7EB" stroke-width="0.8"/>
+  <text x="348" y="471" text-anchor="middle" class="code-muted">9.35B tok · 2,894 leaks cut</text>
+
+  <line x1="448" y1="400" x2="467" y2="400" stroke="#111827" stroke-width="1.15" marker-end="url(#arr-k)"/>
+
+  <!-- Box 3: M2 -->
+  <rect x="470" y="318" width="200" height="164" rx="1.5" fill="#FFFFFF" stroke="#A63A24" stroke-width="1.15"/>
+  <rect x="470.6" y="318.6" width="198.8" height="28" fill="#FBF2EF"/>
+  <line x1="470" y1="346.6" x2="670" y2="346.6" stroke="#A63A24" stroke-width="0.8"/>
+  <text x="479" y="336" class="box-title">M2 · Blackwell Kernels</text>
+  <text x="479" y="365" class="box-sub">Issue: scalar FA-2 stalled;</text>
+  <text x="479" y="379" class="box-sub">ncu blocked by permissions.</text>
+  <text x="479" y="401" class="box-sub" font-weight="700">Fix: PTX mma.m16n8k16 +</text>
+  <text x="479" y="415" class="box-sub">XOR swizzle + ptxas audit.</text>
+  <line x1="478" y1="454" x2="662" y2="454" stroke="#E5E7EB" stroke-width="0.8"/>
+  <text x="570" y="471" text-anchor="middle" class="code-muted">192.6 TF · 0 sanitizer err</text>
+
+  <line x1="670" y1="400" x2="689" y2="400" stroke="#111827" stroke-width="1.15" marker-end="url(#arr-k)"/>
+
+  <!-- Box 4: M3-M4 -->
+  <rect x="692" y="318" width="200" height="164" rx="1.5" fill="#FFFFFF" stroke="#1F4E79" stroke-width="1.15"/>
+  <rect x="692.6" y="318.6" width="198.8" height="28" fill="#EEF4FA"/>
+  <line x1="692" y1="346.6" x2="892" y2="346.6" stroke="#1F4E79" stroke-width="0.8"/>
+  <text x="701" y="336" class="box-title">M3–M4 · 125M &amp; 320M v1</text>
+  <text x="701" y="365" class="box-sub">Issue: 125M DPO neg. drift</text>
+  <text x="701" y="379" class="box-sub">(r_w = -0.525); JSON drop.</text>
+  <text x="701" y="401" class="box-sub" font-weight="700">Fix: 3× lower LR, 5× RPO</text>
+  <text x="701" y="415" class="box-sub">anchor + 1:1 EN/ZH pairs.</text>
+  <line x1="700" y1="454" x2="884" y2="454" stroke="#E5E7EB" stroke-width="0.8"/>
+  <text x="792" y="471" text-anchor="middle" class="code-muted">r_w +0.42 · 2,057 tok/s</text>
+
+  <line x1="892" y1="400" x2="911" y2="400" stroke="#111827" stroke-width="1.15" marker-end="url(#arr-k)"/>
+
+  <!-- Box 5: Phase 2 -->
+  <rect x="914" y="318" width="200" height="164" rx="1.5" fill="#FFFFFF" stroke="#4A3F78" stroke-width="1.15"/>
+  <rect x="914.6" y="318.6" width="198.8" height="28" fill="#F3F1F9"/>
+  <line x1="914" y1="346.6" x2="1114" y2="346.6" stroke="#4A3F78" stroke-width="0.8"/>
+  <text x="923" y="336" class="box-title">Phase 2 · 6.55B Scale-Up</text>
+  <text x="923" y="365" class="box-sub">Issue: nested JSON loops &amp;</text>
+  <text x="923" y="379" class="box-sub">0.275B knowledge ceiling.</text>
+  <text x="923" y="401" class="box-sub" font-weight="700">Fix: SFT-v2 (11.8% flat) +</text>
+  <text x="923" y="415" class="box-sub">12K Qwen4 distill + 6.55B.</text>
+  <line x1="922" y1="454" x2="1106" y2="454" stroke="#E5E7EB" stroke-width="0.8"/>
+  <text x="1014" y="471" text-anchor="middle" class="code-muted">89.7K tok/s · Chinchilla+</text>
+
+  <!-- Formal Figure 9 Caption -->
+  <line x1="26" y1="504" x2="1114" y2="504" stroke="#E5E7EB" stroke-width="0.8"/>
+  <text x="26" y="523" class="caption"><tspan class="cap-bold">Figure 9:</tspan> FlintLM systems engineering progression. (a) Measured Flint-320M pretraining throughput scaling from 28.0K to 89.7K tok/s (+3.20×) within the 15 GiB</text>
+  <text x="26" y="539" class="caption">host limit via FA-2 v3 PTX Tensor Cores and selective checkpointing. (b) Five gated execution milestones and concrete root-cause resolutions across the lifecycle.</text>
+</svg>

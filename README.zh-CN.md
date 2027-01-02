@@ -16,6 +16,7 @@
 
 <br/>
 
+[![在线文档](https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E6%96%87%E6%A1%A3-%E5%8F%8C%E8%AF%AD%E5%9B%BE%E6%96%87%E7%AB%99-B83B17?style=flat-square&labelColor=1F2937)](https://kittors.github.io/flint-lm/zh/)
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-1F4E79?style=flat-square&labelColor=1F2937)](Makefile)
 [![CUDA](https://img.shields.io/badge/CUDA-sm__80%20%E2%86%92%20sm__120a-2E6B4E?style=flat-square&labelColor=1F2937)](Makefile)
 [![Python Runtime](https://img.shields.io/badge/Python%20%E8%BF%90%E8%A1%8C%E6%97%B6-0%25-A63A24?style=flat-square&labelColor=1F2937)](docs/zh-CN/01-architecture.md)
@@ -24,7 +25,7 @@
 
 <br/>
 
-[**English**](README.md) · **简体中文**
+[**English**](README.md) · **简体中文** · [**在线文档站**](https://kittors.github.io/flint-lm/zh/)
 &nbsp;&nbsp;|&nbsp;&nbsp;
 [系统架构](#系统全生命周期架构) · [模型与显存](#模型家族与-15-gib-静态显存工程) · [实测基准](#实测实验结果与同体量-benchmark) · [快速复刻](#快速上手与复刻) · [双语手册](#中英双语工程手册) · [引用](#引用)
 
@@ -254,6 +255,7 @@ flint-lm/
 | **05** | **预训练引擎：混合精度、激活重计算与真实收敛实录** | [05-pretraining.md](docs/zh-CN/05-pretraining.md) | [05-pretraining.md](docs/en/05-pretraining.md) | Fig. 6 | ✅ 终版验收 |
 | **06** | **后训练对齐：ChatML 多轮 SFT 与防漂移 DPO** | [06-sft-and-dpo.md](docs/zh-CN/06-sft-and-dpo.md) | [06-sft-and-dpo.md](docs/en/06-sft-and-dpo.md) | Fig. 7 | ✅ 终版验收 |
 | **07** | **离线量化、CUDA Graph 极速推理服务与同体量评测** | [07-inference-and-benchmarks.md](docs/zh-CN/07-inference-and-benchmarks.md) | [07-inference-and-benchmarks.md](docs/en/07-inference-and-benchmarks.md) | Fig. 8 | ✅ 终版验收 |
+| **08** | **工程攻坚、排雷实录与全链路演进路径** | [08-engineering-postmortems.md](docs/zh-CN/08-engineering-postmortems.md) | [08-engineering-postmortems.md](docs/en/08-engineering-postmortems.md) | Fig. 9 | ✅ 终版验收 |
 
 ---
 

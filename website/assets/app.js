@@ -1,0 +1,312 @@
+(() => {
+  const root = document.documentElement;
+  const cfg = window.FLINT_SITE || { base: "./", lang: "en" };
+
+  // 1. Theme toggle (persisted, zero flash synced with inline head script)
+  const themeBtn = document.getElementById("theme-toggle");
+  function applyTheme(next) {
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem("flint-theme", next); } catch (_) {}
+    renderMermaidForTheme(next);
+  }
+  if (themeBtn) {
+    themeBtn.addEventListener("click", () => {
+      const cur = root.getAttribute("data-theme") === "dark" ? "dark" : "light";
+      applyTheme(cur === "dark" ? "light" : "dark");
+    });
+  }
+
+  // Remember language preference when user switches language
+  const langBtn = document.getElementById("lang-switch");
+  if (langBtn) {
+    langBtn.addEventListener("click", () => {
+      const target = langBtn.getAttribute("data-target-lang");
+      try { if (target) localStorage.setItem("flint-lang", target); } catch (_) {}
+    });
+  }
+
+  // 2. Mobile drawer
+  const menuBtn = document.getElementById("menu-toggle");
+  const sidebar = document.getElementById("sidebar");
+  const backdrop = document.getElementById("drawer-backdrop");
+  function closeDrawer() {
+    if (sidebar) sidebar.classList.remove("open");
+    if (backdrop) backdrop.classList.remove("open");
+    if (menuBtn) menuBtn.setAttribute("aria-expanded", "false");
+  }
+  if (menuBtn && sidebar && backdrop) {
+    menuBtn.addEventListener("click", () => {
+      const open = sidebar.classList.toggle("open");
+      backdrop.classList.toggle("open", open);
+      menuBtn.setAttribute("aria-expanded", String(open));
+    });
+    backdrop.addEventListener("click", closeDrawer);
+  }
+
+  // 3. Reading progress bar + active TOC highlight
+  const progressBar = document.getElementById("read-progress");
+  const tocLinks = Array.from(document.querySelectorAll(".toc-list a"));
+  const headings = tocLinks
+    .map((a) => {
+      const id = a.getAttribute("href")?.slice(1);
+      return id ? { a, el: document.getElementById(id) } : null;
+    })
+    .filter((item) => item && item.el);
+
+  function onScroll() {
+    if (progressBar) {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const pct = max > 0 ? Math.min(100, Math.max(0, (window.scrollY / max) * 100)) : 0;
+      progressBar.style.width = pct.toFixed(1) + "%";
+    }
+    if (headings.length) {
+      const y = window.scrollY + 110;
+      let active = headings[0];
+      for (const h of headings) {
+        if (h.el.offsetTop <= y) active = h;
+      }
+      for (const h of headings) {
+        h.a.classList.toggle("active", h === active);
+      }
+    }
+  }
+  window.addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+
+  // 4. Copy code button
+  document.querySelectorAll(".copy-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const pre = btn.closest(".code-block")?.querySelector("pre");
+      if (!pre) return;
+      try {
+        await navigator.clipboard.writeText(pre.innerText);
+        const label = btn.querySelector(".copy-label");
+        const prev = label ? label.textContent : "";
+        btn.classList.add("copied");
+        if (label) label.textContent = cfg.lang === "zh-CN" ? "已复制" : "Copied";
+        setTimeout(() => {
+          btn.classList.remove("copied");
+          if (label) label.textContent = prev;
+        }, 1600);
+      } catch (_) {}
+    });
+  });
+
+  // 5. Academic SVG figure Lightbox
+  const lightbox = document.getElementById("lightbox");
+  const lbImg = document.getElementById("lightbox-img");
+  const lbCap = document.getElementById("lightbox-caption");
+  const lbClose = document.getElementById("lightbox-close");
+
+  function closeLightbox() {
+    if (lightbox) lightbox.classList.remove("open");
+  }
+  document.querySelectorAll(".figure-frame").forEach((frame) => {
+    frame.addEventListener("click", () => {
+      const img = frame.querySelector("img");
+      if (!img || !lightbox || !lbImg) return;
+      lbImg.src = img.currentSrc || img.src;
+      lbImg.alt = img.alt || "";
+      if (lbCap) {
+        const cap = frame.closest("figure")?.querySelector("figcaption")?.textContent || img.alt || "";
+        lbCap.textContent = cap;
+      }
+      lightbox.classList.add("open");
+    });
+  });
+  if (lbClose) lbClose.addEventListener("click", closeLightbox);
+  if (lightbox) {
+    lightbox.addEventListener("click", (e) => {
+      if (e.target === lightbox || e.target.id === "lightbox-stage") closeLightbox();
+    });
+  }
+
+  // 6. Instant full-text search modal (Cmd/Ctrl + K or /)
+  const searchOverlay = document.getElementById("search-modal");
+  const searchInput = document.getElementById("search-input");
+  const searchResults = document.getElementById("search-results");
+  const searchBtn = document.getElementById("search-trigger");
+  let searchIndex = null;
+  let selectedIdx = 0;
+
+  async function ensureIndex() {
+    if (searchIndex) return searchIndex;
+    try {
+      const res = await fetch(cfg.base + "assets/search-index.json");
+      searchIndex = await res.json();
+    } catch (_) {
+      searchIndex = [];
+    }
+    return searchIndex;
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function highlight(text, q) {
+    const safe = escapeHtml(text);
+    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return safe.replace(new RegExp(`(${escaped})`, "gi"), "<mark>$1</mark>");
+  }
+
+  function renderResults(q) {
+    if (!searchResults) return;
+    const query = (q || "").trim().toLowerCase();
+    const pool = (searchIndex || []).filter((doc) => doc.lang === cfg.lang);
+    let matches = [];
+    if (!query) {
+      matches = pool.slice(0, 8).map((doc) => ({ doc, snippet: doc.summary }));
+    } else {
+      for (const doc of pool) {
+        const hayTitle = doc.title.toLowerCase();
+        const hayBody = doc.body.toLowerCase();
+        const tIdx = hayTitle.indexOf(query);
+        const bIdx = hayBody.indexOf(query);
+        if (tIdx !== -1 || bIdx !== -1) {
+          let snippet = doc.summary;
+          if (bIdx !== -1) {
+            const start = Math.max(0, bIdx - 48);
+            const end = Math.min(doc.body.length, bIdx + query.length + 96);
+            snippet = (start > 0 ? "..." : "") + doc.body.slice(start, end) + (end < doc.body.length ? "..." : "");
+          }
+          matches.push({ doc, score: tIdx !== -1 ? 2 : 1, snippet });
+        }
+      }
+      matches.sort((a, b) => b.score - a.score);
+      matches = matches.slice(0, 10);
+    }
+    selectedIdx = 0;
+    if (!matches.length) {
+      searchResults.innerHTML = `<div class="search-empty">${cfg.lang === "zh-CN" ? "未找到匹配内容" : "No matching sections found"}</div>`;
+      return;
+    }
+    searchResults.innerHTML = matches
+      .map(
+        (m, i) => `
+      <a class="search-item${i === 0 ? " selected" : ""}" href="${cfg.base}${m.doc.url}">
+        <div class="search-item-meta">${escapeHtml(m.doc.kicker)}</div>
+        <div class="search-item-title">${query ? highlight(m.doc.title, query) : escapeHtml(m.doc.title)}</div>
+        <div class="search-item-snippet">${query ? highlight(m.snippet, query) : escapeHtml(m.snippet)}</div>
+      </a>`
+      )
+      .join("");
+  }
+
+  async function openSearch() {
+    if (!searchOverlay || !searchInput) return;
+    searchOverlay.classList.add("open");
+    await ensureIndex();
+    renderResults(searchInput.value);
+    setTimeout(() => searchInput.focus(), 20);
+  }
+
+  function closeSearch() {
+    if (searchOverlay) searchOverlay.classList.remove("open");
+  }
+
+  if (searchBtn) searchBtn.addEventListener("click", openSearch);
+  if (searchOverlay) {
+    searchOverlay.addEventListener("click", (e) => {
+      if (e.target === searchOverlay) closeSearch();
+    });
+  }
+  if (searchInput) {
+    searchInput.addEventListener("input", () => renderResults(searchInput.value));
+    searchInput.addEventListener("keydown", (e) => {
+      const items = Array.from(searchResults?.querySelectorAll(".search-item") || []);
+      if (!items.length) return;
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        selectedIdx = (selectedIdx + 1) % items.length;
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        selectedIdx = (selectedIdx - 1 + items.length) % items.length;
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        items[selectedIdx]?.click();
+        return;
+      } else {
+        return;
+      }
+      items.forEach((el, i) => el.classList.toggle("selected", i === selectedIdx));
+      items[selectedIdx]?.scrollIntoView({ block: "nearest" });
+    });
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      if (searchOverlay?.classList.contains("open")) closeSearch();
+      else openSearch();
+    } else if (e.key === "/" && !["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName || "")) {
+      e.preventDefault();
+      openSearch();
+    } else if (e.key === "Escape") {
+      closeSearch();
+      closeLightbox();
+      closeDrawer();
+    }
+  });
+
+  // 7. Mermaid theme-aware re-rendering (only if mermaid blocks exist)
+  const mermaidSources = Array.from(document.querySelectorAll(".mermaid")).map((el) => ({
+    el,
+    code: el.textContent || "",
+  }));
+
+  function renderMermaidForTheme(theme) {
+    if (!mermaidSources.length || !window.mermaid) return;
+    const isDark = theme === "dark";
+    window.mermaid.initialize({
+      startOnLoad: false,
+      theme: "base",
+      themeVariables: isDark
+        ? {
+            background: "#161B24",
+            primaryColor: "#1E2633",
+            primaryTextColor: "#E6EDF3",
+            primaryBorderColor: "#4B5B73",
+            lineColor: "#8B95A5",
+            secondaryColor: "#241D1B",
+            tertiaryColor: "#15241D",
+            fontFamily: "Source Sans 3, PingFang SC, sans-serif",
+            fontSize: "13px",
+          }
+        : {
+            background: "#F5F2EC",
+            primaryColor: "#FFFFFF",
+            primaryTextColor: "#16191D",
+            primaryBorderColor: "#374151",
+            lineColor: "#374151",
+            secondaryColor: "#FBF2EF",
+            tertiaryColor: "#EFF6F1",
+            fontFamily: "Source Sans 3, PingFang SC, sans-serif",
+            fontSize: "13px",
+          },
+    });
+    mermaidSources.forEach(({ el, code }, idx) => {
+      el.removeAttribute("data-processed");
+      el.textContent = code;
+      window.mermaid
+        .render(`flint-mmd-${idx}-${Date.now()}`, code)
+        .then(({ svg }) => {
+          el.innerHTML = svg;
+        })
+        .catch(() => {});
+    });
+  }
+
+  window.addEventListener("load", () => {
+    renderMermaidForTheme(root.getAttribute("data-theme") || "light");
+    if (window.renderMathInElement) {
+      window.renderMathInElement(document.body, {
+        delimiters: [
+          { left: "$$", right: "$$", display: true },
+          { left: "$", right: "$", display: false },
+        ],
+        throwOnError: false,
+      });
+    }
+  });
+})();

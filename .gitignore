@@ -1,6 +1,7 @@
 # Build artifacts
 build/
 bin/
+website/dist/
 *.o
 *.obj
 *.a
