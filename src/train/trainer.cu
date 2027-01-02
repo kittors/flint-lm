@@ -146,9 +146,12 @@ void print_train_usage() {
         "  --seq-len <N>            Override sequence length\n"
         "  --eval-interval <N>      Evaluate every N steps\n"
         "  --save-interval <N>      Checkpoint every N steps\n"
+        "  --milestone-interval <N> Also preserve immutable step_<N>.flint every N steps (0=off)\n"
         "  --log-interval <N>       Log every N steps\n"
         "  --val-batches <N>        Number of micro-batches per validation pass (default 24)\n"
         "  --ce-chunk <N>           Chunked CE token block size (default 1024)\n"
+        "  --ckpt-every-k <N>       Selective checkpointing: 0=off(fastest), 1=all, k>=2=every k-th layer\n"
+        "  --auto-ckpt              Auto-pick fastest ckpt-every-k fitting inside VRAM budget\n"
         "  --max-vram-mb <N>        Override VRAM budget in MiB (clamped <= 15360 MiB)\n"
         "  --seed <N>               Override RNG seed\n");
 }
@@ -163,6 +166,7 @@ int cmd_train(int argc, char** argv) {
     bool anneal_only = false;
     u32 val_batches = 24;
     u32 ce_chunk    = 1024;
+    u32 milestone_interval = 0;
 
     // CLI override slots (applied after loading config files)
     struct Overrides {
@@ -170,6 +174,8 @@ int cmd_train(int argc, char** argv) {
         i64 max_steps = -1, warmup_steps = -1, anneal_steps = -1;
         i64 micro_batch = -1, grad_accum = -1, seq_len = -1;
         i64 eval_interval = -1, save_interval = -1, log_interval = -1;
+        i64 ckpt_every_k = -1;
+        bool auto_ckpt = false;
         i64 max_vram_mb = -1;
         i64 seed = -1;
         double lr = -1.0, min_lr = -1.0, wd = -1.0;
@@ -205,9 +211,12 @@ int cmd_train(int argc, char** argv) {
         else if (a == "--seq-len")       { if (auto* v = need_val(a.c_str())) ov.seq_len = std::atoll(v); else return 1; }
         else if (a == "--eval-interval") { if (auto* v = need_val(a.c_str())) ov.eval_interval = std::atoll(v); else return 1; }
         else if (a == "--save-interval") { if (auto* v = need_val(a.c_str())) ov.save_interval = std::atoll(v); else return 1; }
+        else if (a == "--milestone-interval") { if (auto* v = need_val(a.c_str())) milestone_interval = static_cast<u32>(std::atoi(v)); else return 1; }
         else if (a == "--log-interval")  { if (auto* v = need_val(a.c_str())) ov.log_interval = std::atoll(v); else return 1; }
         else if (a == "--val-batches")   { if (auto* v = need_val(a.c_str())) val_batches = static_cast<u32>(std::atoi(v)); else return 1; }
         else if (a == "--ce-chunk")      { if (auto* v = need_val(a.c_str())) ce_chunk = static_cast<u32>(std::atoi(v)); else return 1; }
+        else if (a == "--ckpt-every-k")  { if (auto* v = need_val(a.c_str())) ov.ckpt_every_k = std::atoll(v); else return 1; }
+        else if (a == "--auto-ckpt")     { ov.auto_ckpt = true; }
         else if (a == "--max-vram-mb")   { if (auto* v = need_val(a.c_str())) ov.max_vram_mb = std::atoll(v); else return 1; }
         else if (a == "--seed")          { if (auto* v = need_val(a.c_str())) ov.seed = std::atoll(v); else return 1; }
         else {
@@ -238,6 +247,9 @@ int cmd_train(int argc, char** argv) {
     if (ov.eval_interval > 0)   cfg.train.eval_interval   = static_cast<u32>(ov.eval_interval);
     if (ov.save_interval > 0)   cfg.train.save_interval   = static_cast<u32>(ov.save_interval);
     if (ov.log_interval > 0)    cfg.train.log_interval    = static_cast<u32>(ov.log_interval);
+    if (ov.ckpt_every_k >= 0)   cfg.train.ckpt_every_k_layers = static_cast<u32>(ov.ckpt_every_k);
+    if (ov.auto_ckpt)           cfg.train.auto_selective_ckpt = true;
+    if (!cfg.train.activation_checkpointing) cfg.train.ckpt_every_k_layers = 0;
     if (ov.max_vram_mb > 0)     cfg.vram_guard.max_vram_mb = static_cast<u64>(ov.max_vram_mb);
     if (ov.seed >= 0)           cfg.train.seed            = static_cast<u64>(ov.seed);
     if (ov.lr > 0.0)            cfg.train.learning_rate   = static_cast<f32>(ov.lr);
@@ -266,14 +278,28 @@ int cmd_train(int argc, char** argv) {
     std::printf("[train] %s\n", ConfigLoader::summary(cfg).c_str());
     std::printf("[train] %s\n", NvmlGuard::format_snapshot(init_snap).c_str());
 
-    // 2. Plan & allocate static GPU MemoryArena via FlintModel
+    // 2. Plan & allocate static GPU MemoryArena via FlintModel (with optional auto selective checkpointing)
+    u32 eff_ckpt_k = cfg.train.ckpt_every_k_layers;
+    if (cfg.train.auto_selective_ckpt) {
+        const u64 cap_bytes = guard.effective_max_vram_bytes();
+        // Reserve 1.0 GiB headroom for CUDA runtime context + driver overhead inside effective cap
+        const u64 arena_target = cap_bytes > (1024ULL * MiB) ? (cap_bytes - 1024ULL * MiB) : cap_bytes;
+        eff_ckpt_k = FlintModel::choose_best_ckpt_k(
+            cfg.model, cfg.train.micro_batch_size, cfg.train.seq_len,
+            true, false, arena_target, ce_chunk);
+        std::printf("[train] Auto Selective Checkpointing selected ckpt_every_k=%u (target arena <= %.2f GiB)\n",
+                    eff_ckpt_k, static_cast<double>(arena_target) / static_cast<double>(GiB));
+    }
+
     FlintModel model;
     st = model.init(cfg.model, cfg.train.micro_batch_size, cfg.train.seq_len,
-                    true, true, false, &guard, ce_chunk);
+                    true, true, false, &guard, ce_chunk, 64ULL * MiB, eff_ckpt_k);
     if (!st.ok()) {
         std::fprintf(stderr, "[train][ERROR] FlintModel init failed: %s\n", st.message.c_str());
         return 1;
     }
+    std::printf("[train] Selective Checkpointing: ckpt_every_k=%u (%u/%u layers cached, zero recompute)\n",
+                model.ckpt_every_k_layers(), model.cached_layer_count(), cfg.model.n_layers);
     std::printf("%s\n", model.arena().format_report("FlintLM Training Arena").c_str());
 
     cudaStream_t stream = nullptr;
@@ -376,8 +402,6 @@ int cmd_train(int argc, char** argv) {
         const auto t_step0 = std::chrono::steady_clock::now();
         model.zero_grads(stream);
 
-        double step_loss_sum = 0.0;
-        u64    step_valid    = 0;
         const f32 grad_scale = 1.0f / static_cast<f32>(tokens_per_step);
 
         for (u32 ga = 0; ga < GA; ++ga) {
@@ -386,21 +410,26 @@ int cmd_train(int argc, char** argv) {
                 std::fprintf(stderr, "[train][ERROR] DataLoader next_batch failed: %s\n", st.message.c_str());
                 break;
             }
-            float mb_loss = 0.0f;
-            i32   mb_valid = 0;
+            // Pass nullptr for host loss outputs so micro-batches pipeline with zero stream sync bubbles!
             model.forward_backward(d_inputs, d_targets, B, T, grad_scale, true,
-                                   &mb_loss, &mb_valid, nullptr, nullptr, nullptr, stream);
-            step_loss_sum += static_cast<double>(mb_loss);
-            step_valid    += static_cast<u64>(std::max<i32>(0, mb_valid));
+                                   nullptr, nullptr, nullptr, nullptr, nullptr, stream);
         }
 
-        const float train_loss = step_valid > 0 ? static_cast<float>(step_loss_sum / static_cast<double>(step_valid)) : 0.0f;
+        float step_loss_f32 = 0.0f;
+        i32   step_valid_i32 = 0;
+        model.fetch_step_loss(&step_loss_f32, &step_valid_i32, false, stream);
+
         const float lr = compute_lr(step, cfg.train.max_steps, cfg.train.warmup_steps,
                                     cfg.train.anneal_steps, cfg.train.learning_rate, cfg.train.min_lr, anneal_only);
 
         float grad_norm = 0.0f;
+        // Single stream sync per optimizer step synchronizes both grad_norm and step_loss_f32/step_valid_i32
         model.optimizer_step(lr, cfg.train.beta1, cfg.train.beta2, cfg.train.eps,
                              cfg.train.weight_decay, cfg.train.grad_clip, step + 1, &grad_norm, stream);
+
+        const float train_loss = step_valid_i32 > 0
+                               ? (step_loss_f32 / static_cast<float>(step_valid_i32))
+                               : 0.0f;
 
         if (!std::isfinite(train_loss) || !std::isfinite(grad_norm)) {
             std::fprintf(stderr, "[train][FATAL] NaN/Inf detected at step %u (loss=%.4f, grad_norm=%.4f)\n",
@@ -499,6 +528,16 @@ int cmd_train(int argc, char** argv) {
             } else {
                 std::printf("[train] Saved checkpoint at step %u -> %s/latest.{flint,fckpt}\n",
                             meta.step, cfg.train.output_dir.c_str());
+            }
+        }
+        if (milestone_interval > 0 && (meta.step % milestone_interval) == 0) {
+            const std::string ms_path = cfg.train.output_dir + "/step_" + std::to_string(meta.step) + ".flint";
+            Status sm = model.save_flint(ms_path, stream);
+            if (sm.ok()) {
+                std::printf("[train] Saved scaling milestone -> %s (tokens=%.2fM)\n",
+                            ms_path.c_str(), static_cast<double>(meta.tokens_seen) / 1e6);
+            } else {
+                std::fprintf(stderr, "[train][WARN] Milestone save failed: %s\n", sm.message.c_str());
             }
         }
     }

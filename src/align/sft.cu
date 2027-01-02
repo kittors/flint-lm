@@ -50,6 +50,8 @@ void print_sft_usage() {
         "  --no-pack                Disable sequence packing (1 conversation per row)\n"
         "  --eval-interval <N>      Evaluate every N steps (default 50)\n"
         "  --log-interval <N>       Log every N steps (default 10)\n"
+        "  --ckpt-every-k <N>       Selective checkpointing: 0=off(fastest), 1=all, k>=2=every k-th layer\n"
+        "  --auto-ckpt              Auto-pick fastest ckpt-every-k fitting inside VRAM budget\n"
         "  --max-vram-mb <N>        VRAM budget in MiB (<= 15360)\n"
         "  --seed <N>               Shuffle seed (default 42)\n");
 }
@@ -64,7 +66,8 @@ int cmd_sft(int argc, char** argv) {
     u32 eval_interval = 50;
     u32 log_interval  = 10;
     bool pack         = true;
-    i64 steps_ov = -1, mb_ov = -1, ga_ov = -1, max_vram_ov = -1;
+    i64 steps_ov = -1, mb_ov = -1, ga_ov = -1, max_vram_ov = -1, ckpt_k_ov = -1;
+    bool auto_ckpt_ov = false;
     double lr_ov = -1.0;
     u64 seed = 42;
 
@@ -90,6 +93,8 @@ int cmd_sft(int argc, char** argv) {
         else if (a == "--no-pack")       { pack = false; }
         else if (a == "--eval-interval") { if (auto* v = need(a.c_str())) eval_interval = static_cast<u32>(std::atoi(v)); else return 1; }
         else if (a == "--log-interval")  { if (auto* v = need(a.c_str())) log_interval = static_cast<u32>(std::atoi(v)); else return 1; }
+        else if (a == "--ckpt-every-k")  { if (auto* v = need(a.c_str())) ckpt_k_ov = std::atoll(v); else return 1; }
+        else if (a == "--auto-ckpt")     { auto_ckpt_ov = true; }
         else if (a == "--max-vram-mb")   { if (auto* v = need(a.c_str())) max_vram_ov = std::atoll(v); else return 1; }
         else if (a == "--seed")          { if (auto* v = need(a.c_str())) seed = std::strtoull(v, nullptr, 10); else return 1; }
         else { std::fprintf(stderr, "[sft] Unknown option: %s\n", a.c_str()); return 1; }
@@ -148,9 +153,17 @@ int cmd_sft(int argc, char** argv) {
 
     const u32 B  = cfg.align.sft_micro_batch_size;
     const u32 GA = cfg.align.sft_grad_accum_steps;
+    u32 eff_ckpt_k = (ckpt_k_ov >= 0) ? static_cast<u32>(ckpt_k_ov) : cfg.train.ckpt_every_k_layers;
+    if (auto_ckpt_ov || cfg.train.auto_selective_ckpt) {
+        const u64 cap_bytes = guard.effective_max_vram_bytes();
+        const u64 target = cap_bytes > (1024ULL * MiB) ? (cap_bytes - 1024ULL * MiB) : cap_bytes;
+        eff_ckpt_k = FlintModel::choose_best_ckpt_k(cfg.model, B, seq_len, true, false, target, 1024);
+    }
     FlintModel model;
-    st = model.init(cfg.model, B, seq_len, true, true, false, &guard, 1024);
+    st = model.init(cfg.model, B, seq_len, true, true, false, &guard, 1024, 64ULL * MiB, eff_ckpt_k);
     if (!st.ok()) { std::fprintf(stderr, "[sft][ERROR] Model init: %s\n", st.message.c_str()); return 1; }
+    std::printf("[sft] Selective Checkpointing: ckpt_every_k=%u (%u/%u layers cached)\n",
+                model.ckpt_every_k_layers(), model.cached_layer_count(), cfg.model.n_layers);
     std::printf("%s\n", model.arena().format_report("FlintLM SFT Arena").c_str());
 
     cudaStream_t stream = nullptr;
@@ -222,8 +235,6 @@ int cmd_sft(int argc, char** argv) {
         }
         const f32 grad_scale = 1.0f / static_cast<f32>(std::max<u64>(1, step_expected_valid));
 
-        double step_loss_sum = 0.0;
-        u64 step_valid = 0;
         for (u32 ga = 0; ga < GA; ++ga) {
             for (u32 b = 0; b < B; ++b) {
                 const auto& seq = all_seqs[batch_indices[static_cast<std::size_t>(ga) * B + b]];
@@ -233,16 +244,19 @@ int cmd_sft(int argc, char** argv) {
             FLINT_CUDA_CHECK(cudaMemcpyAsync(d_in, h_in.data(), tok_bytes, cudaMemcpyHostToDevice, stream));
             FLINT_CUDA_CHECK(cudaMemcpyAsync(d_tg, h_tg.data(), tok_bytes, cudaMemcpyHostToDevice, stream));
 
-            float ls = 0.0f; i32 vc = 0;
-            model.forward_backward(d_in, d_tg, B, seq_len, grad_scale, true, &ls, &vc, nullptr, nullptr, nullptr, stream);
-            step_loss_sum += ls;
-            step_valid    += static_cast<u64>(std::max<i32>(0, vc));
+            model.forward_backward(d_in, d_tg, B, seq_len, grad_scale, true, nullptr, nullptr, nullptr, nullptr, nullptr, stream);
         }
 
-        const float loss = step_valid > 0 ? static_cast<float>(step_loss_sum / static_cast<double>(step_valid)) : 0.0f;
+        float step_loss_f32 = 0.0f;
+        i32   step_valid_i32 = 0;
+        model.fetch_step_loss(&step_loss_f32, &step_valid_i32, false, stream);
+
         const float lr = cosine_lr(step, cfg.align.sft_steps, warmup, cfg.align.sft_lr, min_lr);
         float gnorm = 0.0f;
         model.optimizer_step(lr, 0.9f, 0.95f, 1e-8f, 0.01f, 1.0f, step + 1, &gnorm, stream);
+
+        const u64 step_valid = static_cast<u64>(std::max<i32>(0, step_valid_i32));
+        const float loss = step_valid > 0 ? static_cast<float>(step_loss_f32 / static_cast<double>(step_valid)) : 0.0f;
 
         if (!std::isfinite(loss) || !std::isfinite(gnorm)) {
             std::fprintf(stderr, "[sft][FATAL] NaN/Inf detected at step %u (loss=%.4f, gnorm=%.4f)\n",

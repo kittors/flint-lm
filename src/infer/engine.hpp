@@ -27,7 +27,7 @@ struct SamplingParams {
     i32 top_k              = 40;
     f32 top_p              = 0.9f;
     f32 min_p              = 0.05f;
-    f32 repetition_penalty = 1.1f;
+    f32 repetition_penalty = 1.12f;
     u32 max_new_tokens     = 256;
     u64 seed               = 42;
     bool stop_on_im_end    = true;

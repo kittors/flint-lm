@@ -17,6 +17,11 @@ ANNEAL_STEPS="${ANNEAL_STEPS:-400}"
 MICRO_BATCH="${MICRO_BATCH:-8}"
 GRAD_ACCUM="${GRAD_ACCUM:-16}"
 SEQ_LEN="${SEQ_LEN:-2048}"
+MILESTONE_INTERVAL="${MILESTONE_INTERVAL:-0}"
+AUTO_CKPT_ARGS=(--auto-ckpt)
+if [[ -n "${CKPT_EVERY_K:-}" ]]; then
+    AUTO_CKPT_ARGS=(--ckpt-every-k "${CKPT_EVERY_K}")
+fi
 
 mkdir -p "${RUN_DIR}/pretrain" "${RUN_DIR}/anneal"
 
@@ -45,7 +50,9 @@ echo "=== [Flint-320M] Phase 1: Deep-Narrow Pretraining (${MAX_STEPS} steps, B=$
     --seq-len "${SEQ_LEN}" \
     --eval-interval 200 \
     --save-interval 500 \
+    --milestone-interval "${MILESTONE_INTERVAL}" \
     --log-interval 10 \
+    "${AUTO_CKPT_ARGS[@]}" \
     "${RESUME_ARGS[@]}"
 
 if [[ -f "${ANNEAL_FBIN}" ]]; then
@@ -69,5 +76,6 @@ if [[ -f "${ANNEAL_FBIN}" ]]; then
         --seq-len "${SEQ_LEN}" \
         --eval-interval 100 \
         --save-interval "${ANNEAL_STEPS}" \
-        --log-interval 10
+        --log-interval 10 \
+        "${AUTO_CKPT_ARGS[@]}"
 fi

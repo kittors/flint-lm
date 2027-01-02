@@ -35,7 +35,8 @@ echo "=== [Flint-${MODEL_SIZE}] Stage 5A: SFT (Assistant-Only Loss Mask) ==="
     --grad-accum "${SFT_GA:-8}" \
     --seq-len "${SFT_SEQ:-1024}" \
     --eval-interval 50 \
-    --log-interval 10
+    --log-interval 10 \
+    --auto-ckpt
 
 echo "=== [Flint-${MODEL_SIZE}] Stage 5B: DPO Preference Alignment ==="
 "${FLINT_BIN}" dpo \
@@ -53,4 +54,5 @@ echo "=== [Flint-${MODEL_SIZE}] Stage 5B: DPO Preference Alignment ==="
     --micro-batch "${DPO_MB:-2}" \
     --grad-accum "${DPO_GA:-8}" \
     --seq-len "${DPO_SEQ:-768}" \
-    --log-interval 10
+    --log-interval 10 \
+    --auto-ckpt

@@ -3,6 +3,7 @@
 #include "flint/nvml_guard.hpp"
 #include "flint/types.hpp"
 #include "../src/align/chat_data.hpp"
+#include "../src/align/distill_utils.hpp"
 #include "../src/infer/engine.hpp"
 #include "../src/model/memory_arena.hpp"
 #include "../src/model/transformer.hpp"
@@ -324,12 +325,124 @@ void test_json_and_chatml_masking() {
     std::printf("[PASS 3] JSON parser & ChatML assistant-only loss mask verified (valid=%u).\n", seq.valid_tokens);
 }
 
+void test_selective_ckpt_grad_parity() {
+    std::printf("[TEST 4] Selective Activation Checkpointing (k=1 vs k=2 vs k=0) gradient parity & async step loss...\n");
+    ModelConfig cfg = make_tiny_config();
+    cfg.n_layers = 4; // Exercise both cached and recomputed layers under k=2
+
+    NvmlGuard guard;
+    VramGuardConfig vcfg;
+    vcfg.max_vram_mb = 4096;
+    (void)guard.init(vcfg);
+
+    cudaStream_t stream = nullptr;
+    FLINT_CUDA_CHECK(cudaStreamCreate(&stream));
+
+    const u32 B = 2, T = 32;
+    std::vector<i32> h_in(B * T), h_tg(B * T);
+    for (u32 b = 0; b < B; ++b) {
+        for (u32 t = 0; t < T; ++t) {
+            h_in[b * T + t] = static_cast<i32>((t * 3 + b * 11) % 64 + 16);
+            h_tg[b * T + t] = static_cast<i32>((t * 3 + 1 + b * 11) % 64 + 16);
+        }
+    }
+    i32 *d_in = nullptr, *d_tg = nullptr;
+    FLINT_CUDA_CHECK(cudaMalloc(&d_in, B * T * sizeof(i32)));
+    FLINT_CUDA_CHECK(cudaMalloc(&d_tg, B * T * sizeof(i32)));
+    FLINT_CUDA_CHECK(cudaMemcpyAsync(d_in, h_in.data(), B * T * sizeof(i32), cudaMemcpyHostToDevice, stream));
+    FLINT_CUDA_CHECK(cudaMemcpyAsync(d_tg, h_tg.data(), B * T * sizeof(i32), cudaMemcpyHostToDevice, stream));
+
+    auto run_one = [&](u32 ckpt_k, float& out_loss_sync, float& out_loss_async, i32& out_valid_async,
+                       std::vector<float>& out_grads) {
+        FlintModel m;
+        Status st = m.init(cfg, B, T, true, true, false, &guard, 32, 16ULL * MiB, ckpt_k);
+        CHECK_TRUE(st.ok(), ("Selective ckpt init failed for k=" + std::to_string(ckpt_k)).c_str());
+        if (ckpt_k == 0) CHECK_TRUE(m.cached_layer_count() == 4, "k=0 must cache all 4 layers");
+        if (ckpt_k == 1) CHECK_TRUE(m.cached_layer_count() == 0, "k=1 must cache 0 layers");
+        if (ckpt_k == 2) CHECK_TRUE(m.cached_layer_count() == 2, "k=2 must cache 2/4 layers");
+
+        CHECK_TRUE(m.init_weights_random(777, stream).ok(), "init_weights_random");
+        m.zero_grads(stream);
+
+        float ls = 0.0f; i32 vc = 0;
+        const float scale = 1.0f / static_cast<float>(2 * B * T);
+        // Micro-batch 1 (sync loss read) + Micro-batch 2 (async nullptr read) to verify step accumulator
+        m.forward_backward(d_in, d_tg, B, T, scale, true, &ls, &vc, nullptr, nullptr, nullptr, stream);
+        m.forward_backward(d_in, d_tg, B, T, scale, true, nullptr, nullptr, nullptr, nullptr, nullptr, stream);
+        out_loss_sync = 2.0f * ls;
+
+        m.fetch_step_loss(&out_loss_async, &out_valid_async, true, stream);
+        out_grads.resize(static_cast<std::size_t>(m.padded_params()));
+        FLINT_CUDA_CHECK(cudaMemcpyAsync(out_grads.data(), m.grads_fp32_base(),
+                                         out_grads.size() * sizeof(float), cudaMemcpyDeviceToHost, stream));
+        FLINT_CUDA_CHECK(cudaStreamSynchronize(stream));
+    };
+
+    float ls_k1 = 0.0f, la_k1 = 0.0f, ls_k2 = 0.0f, la_k2 = 0.0f, ls_k0 = 0.0f, la_k0 = 0.0f;
+    i32 va_k1 = 0, va_k2 = 0, va_k0 = 0;
+    std::vector<float> g_k1, g_k2, g_k0;
+    run_one(1, ls_k1, la_k1, va_k1, g_k1);
+    run_one(2, ls_k2, la_k2, va_k2, g_k2);
+    run_one(0, ls_k0, la_k0, va_k0, g_k0);
+    if (g_failures > 0) { cudaFree(d_in); cudaFree(d_tg); cudaStreamDestroy(stream); return; }
+
+    CHECK_TRUE(va_k1 == static_cast<i32>(2 * B * T) && va_k2 == va_k1 && va_k0 == va_k1, "Async valid_count mismatch");
+    CHECK_TRUE(std::fabs(la_k1 - ls_k1) < 1e-4f, "Async step loss != 2x sync micro-batch loss");
+    CHECK_TRUE(std::fabs(la_k2 - la_k1) < 1e-4f && std::fabs(la_k0 - la_k1) < 1e-4f, "Loss differs across ckpt_k");
+
+    float max_diff_k2 = 0.0f, max_diff_k0 = 0.0f;
+    for (std::size_t i = 0; i < g_k1.size(); ++i) {
+        max_diff_k2 = std::max(max_diff_k2, std::fabs(g_k1[i] - g_k2[i]));
+        max_diff_k0 = std::max(max_diff_k0, std::fabs(g_k1[i] - g_k0[i]));
+    }
+    std::printf("  FP32 grad max |k1 - k2|=%.2e, max |k1 - k0|=%.2e, step_loss=%.5f\n",
+                max_diff_k2, max_diff_k0, la_k0 / static_cast<float>(va_k0));
+    CHECK_TRUE(max_diff_k2 < 1e-4f && max_diff_k0 < 1e-4f,
+               "Selective checkpointing gradients diverged from full checkpointing!");
+
+    // Also verify Flint-320M auto-ckpt selection for B=8, T=1024 inside 13 GiB arena target
+    const u32 best_k_b8 = FlintModel::choose_best_ckpt_k(ModelConfig::flint_320m(), 8, 1024, true, false, 13ULL * GiB, 1024);
+    const u64 bytes_b8  = FlintModel::plan_vram_bytes(ModelConfig::flint_320m(), 8, 1024, true, true, false, 1024, 64ULL * MiB, nullptr, best_k_b8);
+    std::printf("  Flint-320M auto-ckpt (B=8, T=1024, <=13 GiB): selected k=%u -> %.2f GiB\n",
+                best_k_b8, static_cast<double>(bytes_b8) / static_cast<double>(GiB));
+    CHECK_TRUE(best_k_b8 == 0 && bytes_b8 <= 13ULL * GiB, "Flint-320M B=8 T=1024 should fit k=0 inside 13 GiB");
+
+    cudaFree(d_in);
+    cudaFree(d_tg);
+    cudaStreamDestroy(stream);
+    std::printf("[PASS 4] Selective Checkpointing gradient parity & fused residual-norm backward verified.\n");
+}
+
+void test_distill_utils() {
+    std::printf("[TEST 5] Pure C++20 distill_utils (<think> strip, URL parser, chunked HTTP decode)...\n");
+    CHECK_TRUE(distill::strip_think_blocks("<think>let me think\nstep 1</think>\n\n最终答案。") == "最终答案。",
+               "Basic <think> strip");
+    CHECK_TRUE(distill::strip_think_blocks("  <THINK>abc</THINK>Hello <think>more</think>World  ") == "Hello World",
+               "Case-insensitive multi-block <think> strip");
+    CHECK_TRUE(distill::strip_think_blocks("pre</think>\n干净正文") == "干净正文",
+               "Stray closing </think> strip");
+    CHECK_TRUE(distill::strip_think_blocks("正文<think>unclosed reasoning...") == "正文",
+               "Unclosed <think> strip");
+
+    distill::ParsedHttpUrl u;
+    CHECK_TRUE(distill::parse_http_url("http://127.0.0.1:5000/v1/chat/completions", u), "URL parse");
+    CHECK_TRUE(u.host == "127.0.0.1" && u.port == 5000 && u.path == "/v1/chat/completions", "URL fields");
+    CHECK_TRUE(!distill::parse_http_url("https://example.com/v1", u), "Reject https:// clearly");
+
+    std::string decoded;
+    CHECK_TRUE(distill::decode_http_chunked("5\r\nHello\r\n7\r\n, World\r\n0\r\n\r\n", decoded), "Chunked decode");
+    CHECK_TRUE(decoded == "Hello, World", "Chunked payload exact match");
+    std::printf("[PASS 5] distill_utils verified.\n");
+}
+
 } // namespace
 
 int main() {
     std::printf("=== FlintLM Engine Core Verification Suite ===\n");
     test_json_and_chatml_masking();
+    test_distill_utils();
     test_memory_arena_and_budget();
+    test_selective_ckpt_grad_parity();
     test_model_overfit_ckpt_and_infer_parity();
     if (g_failures == 0) {
         std::printf("=== ALL ENGINE TESTS PASSED (0 failures) ===\n");

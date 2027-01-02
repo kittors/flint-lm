@@ -39,10 +39,32 @@ __global__ void k_bf16_to_fp32(const bf16* __restrict__ src,
     }
 }
 
-__global__ void k_bf16_add(const bf16* __restrict__ a,
-                           const bf16* __restrict__ b,
-                           bf16* __restrict__ out,
-                           u64 n) {
+// Vectorized 128-bit (8x bf16) elementwise residual add (~4x faster than scalar bf16 add)
+__global__ void k_bf16_add_vec8(const bf16* __restrict__ a,
+                                const bf16* __restrict__ b,
+                                bf16* __restrict__ out,
+                                u64 n_vec8) {
+    const u64 idx = static_cast<u64>(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (idx >= n_vec8) return;
+    const uint4 va = reinterpret_cast<const uint4*>(a)[idx];
+    const uint4 vb = reinterpret_cast<const uint4*>(b)[idx];
+    uint4 vo;
+    const __nv_bfloat162* a2 = reinterpret_cast<const __nv_bfloat162*>(&va);
+    const __nv_bfloat162* b2 = reinterpret_cast<const __nv_bfloat162*>(&vb);
+    __nv_bfloat162* o2       = reinterpret_cast<__nv_bfloat162*>(&vo);
+#pragma unroll
+    for (int i = 0; i < 4; ++i) {
+        const float2 fa = __bfloat1622float2(a2[i]);
+        const float2 fb = __bfloat1622float2(b2[i]);
+        o2[i] = __float22bfloat162_rn(make_float2(fa.x + fb.x, fa.y + fb.y));
+    }
+    reinterpret_cast<uint4*>(out)[idx] = vo;
+}
+
+__global__ void k_bf16_add_scalar(const bf16* __restrict__ a,
+                                  const bf16* __restrict__ b,
+                                  bf16* __restrict__ out,
+                                  u64 n) {
     const u64 idx = static_cast<u64>(blockIdx.x) * blockDim.x + threadIdx.x;
     if (idx < n) {
         out[idx] = __float2bfloat16(__bfloat162float(a[idx]) + __bfloat162float(b[idx]));
@@ -76,8 +98,18 @@ void launch_bf16_to_fp32(const bf16* src, float* dst, u64 n, cudaStream_t stream
 void launch_bf16_add(const bf16* a, const bf16* b, bf16* out, u64 n, cudaStream_t stream) {
     if (n == 0) return;
     constexpr u32 kThreads = 256;
-    const u32 blocks = static_cast<u32>((n + kThreads - 1ULL) / kThreads);
-    k_bf16_add<<<blocks, kThreads, 0, stream>>>(a, b, out, n);
+    const bool aligned16 = ((reinterpret_cast<uintptr_t>(a) & 15ULL) == 0) &&
+                           ((reinterpret_cast<uintptr_t>(b) & 15ULL) == 0) &&
+                           ((reinterpret_cast<uintptr_t>(out) & 15ULL) == 0) &&
+                           ((n & 7ULL) == 0);
+    if (aligned16) {
+        const u64 n_vec8 = n >> 3;
+        const u32 blocks = static_cast<u32>((n_vec8 + kThreads - 1ULL) / kThreads);
+        k_bf16_add_vec8<<<blocks, kThreads, 0, stream>>>(a, b, out, n_vec8);
+    } else {
+        const u32 blocks = static_cast<u32>((n + kThreads - 1ULL) / kThreads);
+        k_bf16_add_scalar<<<blocks, kThreads, 0, stream>>>(a, b, out, n);
+    }
 }
 
 // Row-Major Linear helpers: Y[M, N] = X[M, K] @ W[N, K]^T
@@ -104,6 +136,63 @@ inline void linear_bwd_dw(kernels::GemmContext* ctx,
                           i32 M, i32 N, i32 K,
                           cudaStream_t stream) {
     kernels::gemm_bf16_fp32_out(ctx, true, false, N, K, M, 1.0f, dY, N, X, K, 1.0f, dW, K, stream);
+}
+
+void plan_one_layer_act_cache(ArenaPlanner& p, const ModelConfig& cfg, u64 max_S) {
+    const u64 q_dim  = cfg.q_dim();
+    const u64 kv_dim = cfg.kv_dim();
+    p.add(VramCategory::Activations, max_S * cfg.d_model * sizeof(bf16)); // x_norm
+    p.add(VramCategory::Activations, max_S * sizeof(float));              // rstd_attn
+    p.add(VramCategory::Activations, max_S * q_dim * sizeof(bf16));       // q_raw
+    p.add(VramCategory::Activations, max_S * kv_dim * sizeof(bf16));      // k_raw
+    p.add(VramCategory::Activations, max_S * q_dim * sizeof(bf16));       // q_rope
+    p.add(VramCategory::Activations, max_S * kv_dim * sizeof(bf16));      // k_rope
+    p.add(VramCategory::Activations, max_S * cfg.n_heads * sizeof(float));    // q_rstd
+    p.add(VramCategory::Activations, max_S * cfg.n_kv_heads * sizeof(float)); // k_rstd
+    p.add(VramCategory::Activations, max_S * kv_dim * sizeof(bf16));      // v
+    p.add(VramCategory::Activations, max_S * q_dim * sizeof(bf16));       // attn_out
+    p.add(VramCategory::Activations, max_S * cfg.n_heads * sizeof(float)); // lse
+    p.add(VramCategory::Activations, max_S * cfg.d_model * sizeof(bf16)); // h_mid
+    p.add(VramCategory::Activations, max_S * cfg.d_model * sizeof(bf16)); // h_norm
+    p.add(VramCategory::Activations, max_S * sizeof(float));              // rstd_ffn
+    p.add(VramCategory::Activations, max_S * cfg.d_ff * sizeof(bf16));    // gate
+    p.add(VramCategory::Activations, max_S * cfg.d_ff * sizeof(bf16));    // up
+}
+
+Status alloc_one_layer_act_cache(MemoryArena& arena,
+                                 const std::string& tag,
+                                 const ModelConfig& cfg,
+                                 u64 max_S,
+                                 LayerActCache& out) {
+    const u64 q_dim  = cfg.q_dim();
+    const u64 kv_dim = cfg.kv_dim();
+    auto alloc_t = [&](const std::string& sub, u64 count, auto** ptr) -> Status {
+        using ElemT = std::remove_pointer_t<std::remove_reference_t<decltype(*ptr)>>;
+        void* raw = nullptr;
+        Status s = arena.allocate(tag + "." + sub, VramCategory::Activations, count * sizeof(ElemT), &raw);
+        if (!s.ok()) return s;
+        *ptr = static_cast<ElemT*>(raw);
+        return Status::Ok();
+    };
+
+    Status st;
+    if (!(st = alloc_t("x_norm",    max_S * cfg.d_model,    &out.x_norm)).ok())    return st;
+    if (!(st = alloc_t("rstd_attn", max_S,                  &out.rstd_attn)).ok()) return st;
+    if (!(st = alloc_t("q_raw",     max_S * q_dim,          &out.q_raw)).ok())     return st;
+    if (!(st = alloc_t("k_raw",     max_S * kv_dim,         &out.k_raw)).ok())     return st;
+    if (!(st = alloc_t("q_rope",    max_S * q_dim,          &out.q_rope)).ok())    return st;
+    if (!(st = alloc_t("k_rope",    max_S * kv_dim,         &out.k_rope)).ok())    return st;
+    if (!(st = alloc_t("q_rstd",    max_S * cfg.n_heads,    &out.q_rstd)).ok())    return st;
+    if (!(st = alloc_t("k_rstd",    max_S * cfg.n_kv_heads, &out.k_rstd)).ok())    return st;
+    if (!(st = alloc_t("v",         max_S * kv_dim,         &out.v)).ok())         return st;
+    if (!(st = alloc_t("attn_out",  max_S * q_dim,          &out.attn_out)).ok())  return st;
+    if (!(st = alloc_t("lse",       max_S * cfg.n_heads,    &out.lse)).ok())       return st;
+    if (!(st = alloc_t("h_mid",     max_S * cfg.d_model,    &out.h_mid)).ok())     return st;
+    if (!(st = alloc_t("h_norm",    max_S * cfg.d_model,    &out.h_norm)).ok())    return st;
+    if (!(st = alloc_t("rstd_ffn",  max_S,                  &out.rstd_ffn)).ok())  return st;
+    if (!(st = alloc_t("gate",      max_S * cfg.d_ff,       &out.gate)).ok())      return st;
+    if (!(st = alloc_t("up",        max_S * cfg.d_ff,       &out.up)).ok())        return st;
+    return Status::Ok();
 }
 
 // Deterministic SplitMix64 + Box-Muller host Gaussian sampler
@@ -144,6 +233,27 @@ struct HostRng {
 
 FlintModel::~FlintModel() {
     release();
+}
+
+u32 FlintModel::choose_best_ckpt_k(const ModelConfig& cfg,
+                                   u32 max_batch_size,
+                                   u32 max_seq_len,
+                                   bool with_optimizer,
+                                   bool with_ref_weights,
+                                   u64 max_arena_bytes,
+                                   u32 ce_chunk_tokens,
+                                   u64 cublas_workspace_bytes) {
+    // Try fastest -> most memory saving: 0 (no recompute), 8 (87.5%), 5 (78%), 4 (75%), 3 (66%), 2 (50%), 1 (full ckpt)
+    constexpr u32 candidates[] = {0U, 8U, 5U, 4U, 3U, 2U, 1U};
+    for (u32 k : candidates) {
+        const u64 need = plan_vram_bytes(
+            cfg, max_batch_size, max_seq_len, true, with_optimizer, with_ref_weights,
+            ce_chunk_tokens, cublas_workspace_bytes, nullptr, k);
+        if (need <= max_arena_bytes) {
+            return k;
+        }
+    }
+    return 1U;
 }
 
 std::vector<ParamTensorSpec> FlintModel::build_param_specs(const ModelConfig& cfg,
@@ -220,7 +330,8 @@ u64 FlintModel::plan_vram_bytes(const ModelConfig& cfg,
                                 bool with_ref_weights,
                                 u32 ce_chunk_tokens,
                                 u64 cublas_workspace_bytes,
-                                VramAllocationBreakdown* out_breakdown) {
+                                VramAllocationBreakdown* out_breakdown,
+                                u32 ckpt_every_k_layers) {
     u64 decay_padded = 0, total_padded = 0, total_logical = 0;
     (void)build_param_specs(cfg, decay_padded, total_padded, total_logical);
 
@@ -228,6 +339,17 @@ u64 FlintModel::plan_vram_bytes(const ModelConfig& cfg,
     const u64 q_dim  = cfg.q_dim();
     const u64 kv_dim = cfg.kv_dim();
     const u32 chunk  = std::min<u32>(ce_chunk_tokens, static_cast<u32>(std::max<u64>(1, max_S)));
+
+    u32 num_cached = 0;
+    u32 num_recomp = 0;
+    if (for_training) {
+        for (u32 l = 0; l < cfg.n_layers; ++l) {
+            if (layer_is_recomputed(l, ckpt_every_k_layers)) ++num_recomp;
+            else ++num_cached;
+        }
+    } else {
+        num_recomp = 1;
+    }
 
     ArenaPlanner p;
     // Weights
@@ -244,31 +366,23 @@ u64 FlintModel::plan_vram_bytes(const ModelConfig& cfg,
         }
     }
 
-    // Layer boundary activations (checkpointing saves only 1 tensor per layer)
+    // Layer boundary activations
     const u64 boundary_slots = for_training ? static_cast<u64>(cfg.n_layers) : 2ULL;
     p.add(VramCategory::Activations, boundary_slots * max_S * cfg.d_model * sizeof(bf16));
     p.add(VramCategory::Activations, max_S * cfg.d_model * sizeof(bf16)); // final_hidden
     p.add(VramCategory::Activations, max_S * cfg.d_model * sizeof(bf16)); // final_norm_out
     p.add(VramCategory::Activations, max_S * sizeof(float));              // final_rstd
 
-    // Single-layer forward scratch
-    p.add(VramCategory::Activations, max_S * cfg.d_model * sizeof(bf16)); // act_x_norm
-    p.add(VramCategory::Activations, max_S * sizeof(float));              // act_rstd_attn
-    p.add(VramCategory::Activations, max_S * q_dim * sizeof(bf16));       // act_q_raw
-    p.add(VramCategory::Activations, max_S * kv_dim * sizeof(bf16));      // act_k_raw
-    p.add(VramCategory::Activations, max_S * q_dim * sizeof(bf16));       // act_q_rope
-    p.add(VramCategory::Activations, max_S * kv_dim * sizeof(bf16));      // act_k_rope
-    p.add(VramCategory::Activations, max_S * cfg.n_heads * sizeof(float));    // act_q_rstd
-    p.add(VramCategory::Activations, max_S * cfg.n_kv_heads * sizeof(float)); // act_k_rstd
-    p.add(VramCategory::Activations, max_S * kv_dim * sizeof(bf16));      // act_v
-    p.add(VramCategory::Activations, max_S * q_dim * sizeof(bf16));       // act_attn_out
-    p.add(VramCategory::Activations, max_S * cfg.n_heads * sizeof(float)); // act_lse
+    // Selective activation caches (one full bundle per cached layer + 1 shared scratch if any layer recomputes)
+    for (u32 i = 0; i < num_cached; ++i) {
+        plan_one_layer_act_cache(p, cfg, max_S);
+    }
+    if (num_recomp > 0 || !for_training) {
+        plan_one_layer_act_cache(p, cfg, max_S);
+    }
+
+    // Shared transient single-layer buffers
     p.add(VramCategory::Activations, max_S * cfg.d_model * sizeof(bf16)); // act_attn_proj
-    p.add(VramCategory::Activations, max_S * cfg.d_model * sizeof(bf16)); // act_h_mid
-    p.add(VramCategory::Activations, max_S * cfg.d_model * sizeof(bf16)); // act_h_norm
-    p.add(VramCategory::Activations, max_S * sizeof(float));              // act_rstd_ffn
-    p.add(VramCategory::Activations, max_S * cfg.d_ff * sizeof(bf16));    // act_gate
-    p.add(VramCategory::Activations, max_S * cfg.d_ff * sizeof(bf16));    // act_up
     p.add(VramCategory::Activations, max_S * cfg.d_ff * sizeof(bf16));    // act_swiglu
 
     if (for_training) {
@@ -287,10 +401,10 @@ u64 FlintModel::plan_vram_bytes(const ModelConfig& cfg,
         p.add(VramCategory::Workspace,   2ULL * max_S * cfg.n_heads * sizeof(float)); // bwd_flash_ws
     }
 
-    // Chunked logits + scalar buffers (2 slots each: [0]=total, [1]=chunk) + cuBLASLt workspace
+    // Chunked logits + scalar buffers (3 slots each: [0]=mb_total, [1]=chunk, [2]=step_total) + cuBLASLt workspace
     p.add(VramCategory::Workspace, static_cast<u64>(chunk) * cfg.vocab_size * sizeof(bf16));
-    p.add(VramCategory::Workspace, 2ULL * sizeof(float));
-    p.add(VramCategory::Workspace, 2ULL * sizeof(i32));
+    p.add(VramCategory::Workspace, 3ULL * sizeof(float));
+    p.add(VramCategory::Workspace, 3ULL * sizeof(i32));
     p.add(VramCategory::Workspace, sizeof(float));
     p.add(VramCategory::Workspace, cublas_workspace_bytes);
 
@@ -390,7 +504,8 @@ Status FlintModel::init(const ModelConfig& cfg,
                         bool with_ref_weights,
                         const NvmlGuard* guard,
                         u32 ce_chunk_tokens,
-                        u64 cublas_workspace_bytes) {
+                        u64 cublas_workspace_bytes,
+                        u32 ckpt_every_k_layers) {
     release();
 
     std::string cfg_err;
@@ -408,6 +523,7 @@ Status FlintModel::init(const ModelConfig& cfg,
     with_optimizer_         = for_training && with_optimizer;
     with_ref_               = with_ref_weights;
     cublas_workspace_bytes_ = cublas_workspace_bytes;
+    ckpt_every_k_           = for_training ? ckpt_every_k_layers : 1U;
 
     const u64 max_S = static_cast<u64>(max_B_) * max_T_;
     ce_chunk_tokens_ = std::min<u32>(ce_chunk_tokens, static_cast<u32>(std::max<u64>(1, max_S)));
@@ -416,7 +532,7 @@ Status FlintModel::init(const ModelConfig& cfg,
 
     const u64 required_bytes = plan_vram_bytes(
         cfg_, max_B_, max_T_, for_training_, with_optimizer_, with_ref_,
-        ce_chunk_tokens_, cublas_workspace_bytes_);
+        ce_chunk_tokens_, cublas_workspace_bytes_, nullptr, ckpt_every_k_);
 
     Status st = arena_.init(required_bytes, guard, true);
     if (!st.ok()) {
@@ -458,30 +574,36 @@ Status FlintModel::init(const ModelConfig& cfg,
     const u64 kv_dim = cfg_.kv_dim();
     const u64 boundary_slots = for_training_ ? static_cast<u64>(cfg_.n_layers) : 2ULL;
 
-    // Boundary & single-layer forward activations
+    // Boundary activations
     if (!(st = alloc_typed("layer_inputs",   VramCategory::Activations, boundary_slots * max_S * cfg_.d_model, &layer_inputs_)).ok()) return st;
     if (!(st = alloc_typed("final_hidden",   VramCategory::Activations, max_S * cfg_.d_model, &final_hidden_)).ok()) return st;
     if (!(st = alloc_typed("final_norm_out", VramCategory::Activations, max_S * cfg_.d_model, &final_norm_out_)).ok()) return st;
     if (!(st = alloc_typed("final_rstd",     VramCategory::Activations, max_S, &final_rstd_)).ok()) return st;
 
-    if (!(st = alloc_typed("act_x_norm",     VramCategory::Activations, max_S * cfg_.d_model, &act_x_norm_)).ok()) return st;
-    if (!(st = alloc_typed("act_rstd_attn",  VramCategory::Activations, max_S, &act_rstd_attn_)).ok()) return st;
-    if (!(st = alloc_typed("act_q_raw",      VramCategory::Activations, max_S * q_dim, &act_q_raw_)).ok()) return st;
-    if (!(st = alloc_typed("act_k_raw",      VramCategory::Activations, max_S * kv_dim, &act_k_raw_)).ok()) return st;
-    if (!(st = alloc_typed("act_q_rope",     VramCategory::Activations, max_S * q_dim, &act_q_rope_)).ok()) return st;
-    if (!(st = alloc_typed("act_k_rope",     VramCategory::Activations, max_S * kv_dim, &act_k_rope_)).ok()) return st;
-    if (!(st = alloc_typed("act_q_rstd",     VramCategory::Activations, max_S * cfg_.n_heads, &act_q_rstd_)).ok()) return st;
-    if (!(st = alloc_typed("act_k_rstd",     VramCategory::Activations, max_S * cfg_.n_kv_heads, &act_k_rstd_)).ok()) return st;
-    if (!(st = alloc_typed("act_v",          VramCategory::Activations, max_S * kv_dim, &act_v_)).ok()) return st;
-    if (!(st = alloc_typed("act_attn_out",   VramCategory::Activations, max_S * q_dim, &act_attn_out_)).ok()) return st;
-    if (!(st = alloc_typed("act_lse",        VramCategory::Activations, max_S * cfg_.n_heads, &act_lse_)).ok()) return st;
-    if (!(st = alloc_typed("act_attn_proj",  VramCategory::Activations, max_S * cfg_.d_model, &act_attn_proj_)).ok()) return st;
-    if (!(st = alloc_typed("act_h_mid",      VramCategory::Activations, max_S * cfg_.d_model, &act_h_mid_)).ok()) return st;
-    if (!(st = alloc_typed("act_h_norm",     VramCategory::Activations, max_S * cfg_.d_model, &act_h_norm_)).ok()) return st;
-    if (!(st = alloc_typed("act_rstd_ffn",   VramCategory::Activations, max_S, &act_rstd_ffn_)).ok()) return st;
-    if (!(st = alloc_typed("act_gate",       VramCategory::Activations, max_S * cfg_.d_ff, &act_gate_)).ok()) return st;
-    if (!(st = alloc_typed("act_up",         VramCategory::Activations, max_S * cfg_.d_ff, &act_up_)).ok()) return st;
-    if (!(st = alloc_typed("act_swiglu",     VramCategory::Activations, max_S * cfg_.d_ff, &act_swiglu_)).ok()) return st;
+    // Selective activation cache mapping
+    layer_to_cache_slot_.assign(cfg_.n_layers, -1);
+    layer_act_caches_.clear();
+    u32 num_recomp = 0;
+    if (for_training_) {
+        for (u32 l = 0; l < cfg_.n_layers; ++l) {
+            if (layer_is_recomputed(l, ckpt_every_k_)) {
+                ++num_recomp;
+            } else {
+                layer_to_cache_slot_[l] = static_cast<i32>(layer_act_caches_.size());
+                LayerActCache cache{};
+                st = alloc_one_layer_act_cache(arena_, "act_l" + std::to_string(l), cfg_, max_S, cache);
+                if (!st.ok()) return st;
+                layer_act_caches_.push_back(cache);
+            }
+        }
+    }
+    has_scratch_act_ = (num_recomp > 0 || !for_training_);
+    if (has_scratch_act_) {
+        if (!(st = alloc_one_layer_act_cache(arena_, "act_scratch", cfg_, max_S, scratch_act_)).ok()) return st;
+    }
+
+    if (!(st = alloc_typed("act_attn_proj", VramCategory::Activations, max_S * cfg_.d_model, &act_attn_proj_)).ok()) return st;
+    if (!(st = alloc_typed("act_swiglu",    VramCategory::Activations, max_S * cfg_.d_ff,    &act_swiglu_)).ok()) return st;
 
     if (for_training_) {
         if (!(st = alloc_typed("bwd_dx_cur",    VramCategory::Activations, max_S * cfg_.d_model, &bwd_dx_cur_)).ok()) return st;
@@ -500,8 +622,8 @@ Status FlintModel::init(const ModelConfig& cfg,
     }
 
     if (!(st = alloc_typed("ce_logits",       VramCategory::Workspace, static_cast<u64>(ce_chunk_tokens_) * cfg_.vocab_size, &ce_logits_)).ok()) return st;
-    if (!(st = alloc_typed("d_loss_sum",      VramCategory::Workspace, 2, &d_loss_sum_)).ok()) return st;
-    if (!(st = alloc_typed("d_valid_count",   VramCategory::Workspace, 2, &d_valid_count_)).ok()) return st;
+    if (!(st = alloc_typed("d_loss_sum",      VramCategory::Workspace, 3, &d_loss_sum_)).ok()) return st;
+    if (!(st = alloc_typed("d_valid_count",   VramCategory::Workspace, 3, &d_valid_count_)).ok()) return st;
     if (!(st = alloc_typed("d_grad_norm_sq",  VramCategory::Workspace, 1, &d_grad_norm_sq_)).ok()) return st;
     if (!(st = arena_.allocate("cublas_ws",   VramCategory::Workspace, cublas_workspace_bytes_, &cublas_workspace_)).ok()) return st;
 
@@ -527,6 +649,10 @@ void FlintModel::release() {
     opt_m_base_        = nullptr;
     opt_v_base_        = nullptr;
     cublas_workspace_  = nullptr;
+    layer_to_cache_slot_.clear();
+    layer_act_caches_.clear();
+    scratch_act_ = LayerActCache{};
+    has_scratch_act_ = false;
     specs_.clear();
 }
 
@@ -542,7 +668,6 @@ Status FlintModel::init_weights_random(u64 seed, cudaStream_t stream) {
     for (const auto& s : specs_) {
         float* dst = host_master.data() + s.elem_offset;
         if (!s.decay) {
-            // RMSNorm weights initialized to 1.0
             std::fill(dst, dst + s.numel, 1.0f);
         } else {
             const bool is_residual_proj =
@@ -606,6 +731,27 @@ void FlintModel::zero_grads(cudaStream_t stream) {
             grads_fp32_base_, 0,
             static_cast<std::size_t>(total_padded_params_) * sizeof(float), stream));
     }
+    if (d_loss_sum_) {
+        FLINT_CUDA_CHECK(cudaMemsetAsync(d_loss_sum_ + 2, 0, sizeof(float), stream));
+    }
+    if (d_valid_count_) {
+        FLINT_CUDA_CHECK(cudaMemsetAsync(d_valid_count_ + 2, 0, sizeof(i32), stream));
+    }
+}
+
+void FlintModel::fetch_step_loss(f32* out_loss_sum_host,
+                                 i32* out_valid_count_host,
+                                 bool sync,
+                                 cudaStream_t stream) const {
+    if (out_loss_sum_host != nullptr && d_loss_sum_ != nullptr) {
+        FLINT_CUDA_CHECK(cudaMemcpyAsync(out_loss_sum_host, d_loss_sum_ + 2, sizeof(float), cudaMemcpyDeviceToHost, stream));
+    }
+    if (out_valid_count_host != nullptr && d_valid_count_ != nullptr) {
+        FLINT_CUDA_CHECK(cudaMemcpyAsync(out_valid_count_host, d_valid_count_ + 2, sizeof(i32), cudaMemcpyDeviceToHost, stream));
+    }
+    if (sync) {
+        FLINT_CUDA_CHECK(cudaStreamSynchronize(stream));
+    }
 }
 
 void FlintModel::zero_optimizer(cudaStream_t stream) {
@@ -623,6 +769,7 @@ void FlintModel::layer_forward_impl(u32 layer_idx,
                                     const ModelWeightViews& w,
                                     const bf16* x_in,
                                     bf16* x_out,
+                                    LayerActCache& act,
                                     u32 B,
                                     u32 T,
                                     bool save_for_bwd,
@@ -642,31 +789,31 @@ void FlintModel::layer_forward_impl(u32 layer_idx,
 
     // 1. Pre-Attention RMSNorm
     kernels::rmsnorm_forward(
-        x_in, lw.attn_norm.as<bf16>(), act_x_norm_,
-        save_for_bwd ? act_rstd_attn_ : nullptr,
+        x_in, lw.attn_norm.as<bf16>(), act.x_norm,
+        save_for_bwd ? act.rstd_attn : nullptr,
         S, D, eps, stream);
 
     // 2. Q, K, V projections
-    linear_fwd(gemm_ctx_, act_x_norm_, lw.wq.as<bf16>(), act_q_raw_, S, q_dim, D, stream);
-    linear_fwd(gemm_ctx_, act_x_norm_, lw.wk.as<bf16>(), act_k_raw_, S, kv_dim, D, stream);
-    linear_fwd(gemm_ctx_, act_x_norm_, lw.wv.as<bf16>(), act_v_,     S, kv_dim, D, stream);
+    linear_fwd(gemm_ctx_, act.x_norm, lw.wq.as<bf16>(), act.q_raw, S, q_dim, D, stream);
+    linear_fwd(gemm_ctx_, act.x_norm, lw.wk.as<bf16>(), act.k_raw, S, kv_dim, D, stream);
+    linear_fwd(gemm_ctx_, act.x_norm, lw.wv.as<bf16>(), act.v,     S, kv_dim, D, stream);
 
-    // 3. Per-head QK-Norm (writes to act_q_rope_/act_k_rope_, keeping act_q_raw_/act_k_raw_ intact for backward)
-    bf16* q_for_rope = act_q_rope_;
-    bf16* k_for_rope = act_k_rope_;
+    // 3. Per-head QK-Norm
+    bf16* q_for_rope = act.q_rope;
+    bf16* k_for_rope = act.k_rope;
     if (cfg_.use_qk_norm) {
         kernels::rmsnorm_forward(
-            act_q_raw_, lw.q_norm.as<bf16>(), q_for_rope,
-            save_for_bwd ? act_q_rstd_ : nullptr,
+            act.q_raw, lw.q_norm.as<bf16>(), q_for_rope,
+            save_for_bwd ? act.q_rstd : nullptr,
             S * n_heads, hd, eps, stream);
         kernels::rmsnorm_forward(
-            act_k_raw_, lw.k_norm.as<bf16>(), k_for_rope,
-            save_for_bwd ? act_k_rstd_ : nullptr,
+            act.k_raw, lw.k_norm.as<bf16>(), k_for_rope,
+            save_for_bwd ? act.k_rstd : nullptr,
             S * n_kv, hd, eps, stream);
     } else {
-        FLINT_CUDA_CHECK(cudaMemcpyAsync(q_for_rope, act_q_raw_, static_cast<std::size_t>(S) * q_dim * sizeof(bf16),
+        FLINT_CUDA_CHECK(cudaMemcpyAsync(q_for_rope, act.q_raw, static_cast<std::size_t>(S) * q_dim * sizeof(bf16),
                                          cudaMemcpyDeviceToDevice, stream));
-        FLINT_CUDA_CHECK(cudaMemcpyAsync(k_for_rope, act_k_raw_, static_cast<std::size_t>(S) * kv_dim * sizeof(bf16),
+        FLINT_CUDA_CHECK(cudaMemcpyAsync(k_for_rope, act.k_raw, static_cast<std::size_t>(S) * kv_dim * sizeof(bf16),
                                          cudaMemcpyDeviceToDevice, stream));
     }
 
@@ -678,29 +825,31 @@ void FlintModel::layer_forward_impl(u32 layer_idx,
 
     // 5. FlashAttention-2 (Causal + GQA)
     kernels::flash_attn_forward(
-        q_for_rope, k_for_rope, act_v_, act_attn_out_,
-        save_for_bwd ? act_lse_ : nullptr,
+        q_for_rope, k_for_rope, act.v, act.attn_out,
+        save_for_bwd ? act.lse : nullptr,
         static_cast<i32>(B), static_cast<i32>(T),
         n_heads, n_kv, hd, scale, true, stream);
 
     // 6. Output projection
-    linear_fwd(gemm_ctx_, act_attn_out_, lw.wo.as<bf16>(), act_attn_proj_, S, D, q_dim, stream);
+    linear_fwd(gemm_ctx_, act.attn_out, lw.wo.as<bf16>(), act_attn_proj_, S, D, q_dim, stream);
 
     // 7. Fused Residual Add + Pre-FFN RMSNorm
     kernels::fused_residual_rmsnorm_forward(
         x_in, act_attn_proj_, lw.ffn_norm.as<bf16>(),
-        act_h_mid_, act_h_norm_,
-        save_for_bwd ? act_rstd_ffn_ : nullptr,
+        act.h_mid, act.h_norm,
+        save_for_bwd ? act.rstd_ffn : nullptr,
         S, D, eps, stream);
 
     // 8. SwiGLU FFN
-    linear_fwd(gemm_ctx_, act_h_norm_, lw.w_gate.as<bf16>(), act_gate_, S, d_ff, D, stream);
-    linear_fwd(gemm_ctx_, act_h_norm_, lw.w_up.as<bf16>(),   act_up_,   S, d_ff, D, stream);
-    kernels::swiglu_forward(act_gate_, act_up_, act_swiglu_, static_cast<i64>(S) * d_ff, stream);
+    linear_fwd(gemm_ctx_, act.h_norm, lw.w_gate.as<bf16>(), act.gate, S, d_ff, D, stream);
+    linear_fwd(gemm_ctx_, act.h_norm, lw.w_up.as<bf16>(),   act.up,   S, d_ff, D, stream);
+    kernels::swiglu_forward(act.gate, act.up, act_swiglu_, static_cast<i64>(S) * d_ff, stream);
     linear_fwd(gemm_ctx_, act_swiglu_, lw.w_down.as<bf16>(), act_attn_proj_, S, D, d_ff, stream);
 
     // 9. Second Residual Add: x_out = h_mid + ffn_proj
-    launch_bf16_add(act_h_mid_, act_attn_proj_, x_out, static_cast<u64>(S) * D, stream);
+    if (x_out != nullptr) {
+        launch_bf16_add(act.h_mid, act_attn_proj_, x_out, static_cast<u64>(S) * D, stream);
+    }
 }
 
 void FlintModel::forward_hidden(const i32* d_input_ids,
@@ -729,13 +878,23 @@ void FlintModel::forward_hidden(const i32* d_input_ids,
                   ? (layer_inputs_ + static_cast<u64>(l + 1) * layer_stride)
                   : final_hidden_;
         } else {
-            // Ping-pong 2 buffers when not saving checkpoints
             x_in  = layer_inputs_ + static_cast<u64>(l & 1U) * layer_stride;
             x_out = (l + 1 < cfg_.n_layers)
                   ? (layer_inputs_ + static_cast<u64>((l + 1U) & 1U) * layer_stride)
                   : final_hidden_;
         }
-        layer_forward_impl(l, w, x_in, x_out, B, T, false, d_pos_ids, stream);
+
+        const i32 cache_slot = (save_layer_inputs && !use_ref_weights && l < layer_to_cache_slot_.size())
+                             ? layer_to_cache_slot_[l] : -1;
+        if (cache_slot >= 0) {
+            // Selective Checkpointing: store this layer's full forward activations (zero recompute in backward!)
+            layer_forward_impl(l, w, x_in, x_out, layer_act_caches_[static_cast<std::size_t>(cache_slot)],
+                               B, T, true, d_pos_ids, stream);
+        } else {
+            // Use shared scratch_act_ (or slot 0 if scratch_act_ is unused during eval/ref forward)
+            LayerActCache& tmp = has_scratch_act_ ? scratch_act_ : layer_act_caches_[0];
+            layer_forward_impl(l, w, x_in, x_out, tmp, B, T, false, d_pos_ids, stream);
+        }
     }
 
     // Final RMSNorm
@@ -772,10 +931,8 @@ void FlintModel::compute_chunked_ce(const i32* d_target_ids,
         float* tl_chunk     = d_token_losses ? (d_token_losses + off) : nullptr;
         const float* ts_chunk = d_token_grad_scales ? (d_token_grad_scales + off) : nullptr;
 
-        // logits[cur, V] = h_chunk[cur, D] @ embed[V, D]^T
         linear_fwd(gemm_ctx_, h_chunk, w.embed.as<bf16>(), ce_logits_, static_cast<i32>(cur), V, D, stream);
 
-        // In-place fused cross-entropy forward & backward (writes per-chunk loss/count into slot [1])
         kernels::fused_cross_entropy_fwd_bwd(
             ce_logits_, t_chunk,
             do_backward ? ce_logits_ : nullptr,
@@ -786,11 +943,13 @@ void FlintModel::compute_chunked_ce(const i32* d_target_ids,
 
         if (do_backward) {
             bf16* dh_chunk = bwd_dx_cur_ + static_cast<u64>(off) * D;
-            // d_final_norm_out[cur, D] = dlogits[cur, V] @ embed[V, D]
             linear_bwd_dx(gemm_ctx_, ce_logits_, w.embed.as<bf16>(), dh_chunk, static_cast<i32>(cur), V, D, stream, 0.0f);
-            // d_embed[V, D] += dlogits[cur, V]^T @ h_chunk[cur, D]
             linear_bwd_dw(gemm_ctx_, ce_logits_, h_chunk, grads_.d_embed.as<float>(), static_cast<i32>(cur), V, D, stream);
         }
+    }
+
+    if (!use_ref_weights && do_backward) {
+        k_accum_scalar_loss<<<1, 1, 0, stream>>>(d_loss_sum_, d_valid_count_, d_loss_sum_ + 2, d_valid_count_ + 2);
     }
 
     if (out_loss_sum_host != nullptr || out_valid_count_host != nullptr) {
@@ -820,60 +979,64 @@ void FlintModel::backward_from_hidden(const i32* d_input_ids,
     const f32 scale   = 1.0f / std::sqrt(static_cast<f32>(hd));
     const u64 layer_stride = static_cast<u64>(S) * D;
 
-    // 1. Final RMSNorm backward: bwd_dx_cur_ (d_final_norm_out) -> bwd_dx_tmp_ (d_final_hidden)
+    // 1. Final RMSNorm backward
     kernels::rmsnorm_backward(
         bwd_dx_cur_, final_hidden_, weights_.final_norm.as<bf16>(), final_rstd_,
         bwd_dx_tmp_, grads_.d_final_norm.as<float>(), S, D, stream);
     std::swap(bwd_dx_cur_, bwd_dx_tmp_);
 
-    // 2. Reverse through layers with single-layer activation recomputation
+    // 2. Reverse through layers (zero GEMM/FlashAttn recompute for cached layers!)
     for (i32 l = static_cast<i32>(cfg_.n_layers) - 1; l >= 0; --l) {
         const u32 lu     = static_cast<u32>(l);
         const auto& lw   = weights_.layers[lu];
         auto& lg         = grads_.layers[lu];
         const bf16* x_in = layer_inputs_ + static_cast<u64>(lu) * layer_stride;
 
-        // Recompute layer forward activations into single-layer scratch (write x_out to bwd_dx_tmp_ as unused sink)
-        layer_forward_impl(lu, weights_, x_in, bwd_dx_tmp_, B, T, true, d_pos_ids, stream);
+        const i32 cache_slot = layer_to_cache_slot_[lu];
+        LayerActCache& act = (cache_slot >= 0)
+                           ? layer_act_caches_[static_cast<std::size_t>(cache_slot)]
+                           : scratch_act_;
+
+        if (cache_slot >= 0) {
+            // Cached layer: skip all 7 GEMMs + FlashAttn-2 + RMSNorm + RoPE; only cheap elementwise SwiGLU (~0.11ms)!
+            kernels::swiglu_forward(act.gate, act.up, act_swiglu_, static_cast<i64>(S) * d_ff, stream);
+        } else {
+            // Recomputed layer: rebuild activations into shared scratch_act_
+            layer_forward_impl(lu, weights_, x_in, nullptr, act, B, T, true, d_pos_ids, stream);
+        }
 
         // --- FFN Backward ---
-        // d_ffn_proj == bwd_dx_cur_
         linear_bwd_dw(gemm_ctx_, bwd_dx_cur_, act_swiglu_, lg.d_w_down.as<float>(), S, D, d_ff, stream);
         linear_bwd_dx(gemm_ctx_, bwd_dx_cur_, lw.w_down.as<bf16>(), bwd_dswiglu_, S, D, d_ff, stream, 0.0f);
 
         kernels::swiglu_backward(
-            bwd_dswiglu_, act_gate_, act_up_, bwd_dgate_, bwd_dup_,
+            bwd_dswiglu_, act.gate, act.up, bwd_dgate_, bwd_dup_,
             static_cast<i64>(S) * d_ff, stream);
 
-        linear_bwd_dw(gemm_ctx_, bwd_dgate_, act_h_norm_, lg.d_w_gate.as<float>(), S, d_ff, D, stream);
-        linear_bwd_dw(gemm_ctx_, bwd_dup_,   act_h_norm_, lg.d_w_up.as<float>(),   S, d_ff, D, stream);
+        linear_bwd_dw(gemm_ctx_, bwd_dgate_, act.h_norm, lg.d_w_gate.as<float>(), S, d_ff, D, stream);
+        linear_bwd_dw(gemm_ctx_, bwd_dup_,   act.h_norm, lg.d_w_up.as<float>(),   S, d_ff, D, stream);
 
-        // d_h_norm = d_gate @ w_gate + d_up @ w_up -> stored in bwd_dx_tmp_
         linear_bwd_dx(gemm_ctx_, bwd_dgate_, lw.w_gate.as<bf16>(), bwd_dx_tmp_, S, d_ff, D, stream, 0.0f);
         linear_bwd_dx(gemm_ctx_, bwd_dup_,   lw.w_up.as<bf16>(),   bwd_dx_tmp_, S, d_ff, D, stream, 1.0f);
 
         // --- Fused Residual + Pre-FFN RMSNorm Backward ---
-        // d_x_mid = bwd_dx_cur_ (from FFN residual) + d_norm_dx(bwd_dx_tmp_) -> bwd_dx_mid_
-        // With ddelta == nullptr, bwd_dx_mid_ serves as both d_attn_proj and residual grad to x_in.
         kernels::fused_residual_rmsnorm_backward(
-            bwd_dx_tmp_, bwd_dx_cur_, act_h_mid_, lw.ffn_norm.as<bf16>(), act_rstd_ffn_,
+            bwd_dx_tmp_, bwd_dx_cur_, act.h_mid, lw.ffn_norm.as<bf16>(), act.rstd_ffn,
             bwd_dx_mid_, nullptr, lg.d_ffn_norm.as<float>(), S, D, stream);
 
         // --- Attention Backward ---
-        linear_bwd_dw(gemm_ctx_, bwd_dx_mid_, act_attn_out_, lg.d_wo.as<float>(), S, D, q_dim, stream);
+        linear_bwd_dw(gemm_ctx_, bwd_dx_mid_, act.attn_out, lg.d_wo.as<float>(), S, D, q_dim, stream);
         linear_bwd_dx(gemm_ctx_, bwd_dx_mid_, lw.wo.as<bf16>(), bwd_dattn_out_, S, D, q_dim, stream, 0.0f);
 
-        // Zero dk, dv before FlashAttention-2 backward (GQA accumulation safety)
         FLINT_CUDA_CHECK(cudaMemsetAsync(bwd_dk_, 0, static_cast<std::size_t>(S) * kv_dim * sizeof(bf16), stream));
         FLINT_CUDA_CHECK(cudaMemsetAsync(bwd_dv_, 0, static_cast<std::size_t>(S) * kv_dim * sizeof(bf16), stream));
 
         kernels::flash_attn_backward(
-            act_q_rope_, act_k_rope_, act_v_, act_attn_out_, bwd_dattn_out_, act_lse_,
+            act.q_rope, act.k_rope, act.v, act.attn_out, bwd_dattn_out_, act.lse,
             bwd_dq_, bwd_dk_, bwd_dv_, bwd_flash_ws_,
             static_cast<i32>(B), static_cast<i32>(T),
             n_heads, n_kv, hd, scale, true, stream);
 
-        // Inverse RoPE in-place on dq, dk
         kernels::rope_backward(
             bwd_dq_, bwd_dk_, d_pos_ids,
             static_cast<i32>(B), static_cast<i32>(T),
@@ -883,31 +1046,27 @@ void FlintModel::backward_from_hidden(const i32* d_input_ids,
         const bf16* dk_proj = bwd_dk_;
         if (cfg_.use_qk_norm) {
             kernels::rmsnorm_backward(
-                bwd_dq_, act_q_raw_, lw.q_norm.as<bf16>(), act_q_rstd_,
+                bwd_dq_, act.q_raw, lw.q_norm.as<bf16>(), act.q_rstd,
                 bwd_dq_raw_, lg.d_q_norm.as<float>(), S * n_heads, hd, stream);
             kernels::rmsnorm_backward(
-                bwd_dk_, act_k_raw_, lw.k_norm.as<bf16>(), act_k_rstd_,
+                bwd_dk_, act.k_raw, lw.k_norm.as<bf16>(), act.k_rstd,
                 bwd_dk_raw_, lg.d_k_norm.as<float>(), S * n_kv, hd, stream);
             dq_proj = bwd_dq_raw_;
             dk_proj = bwd_dk_raw_;
         }
 
-        linear_bwd_dw(gemm_ctx_, dq_proj, act_x_norm_, lg.d_wq.as<float>(), S, q_dim,  D, stream);
-        linear_bwd_dw(gemm_ctx_, dk_proj, act_x_norm_, lg.d_wk.as<float>(), S, kv_dim, D, stream);
-        linear_bwd_dw(gemm_ctx_, bwd_dv_, act_x_norm_, lg.d_wv.as<float>(), S, kv_dim, D, stream);
+        linear_bwd_dw(gemm_ctx_, dq_proj, act.x_norm, lg.d_wq.as<float>(), S, q_dim,  D, stream);
+        linear_bwd_dw(gemm_ctx_, dk_proj, act.x_norm, lg.d_wk.as<float>(), S, kv_dim, D, stream);
+        linear_bwd_dw(gemm_ctx_, bwd_dv_, act.x_norm, lg.d_wv.as<float>(), S, kv_dim, D, stream);
 
-        // d_x_norm = dq_proj @ wq + dk_proj @ wk + dv @ wv -> bwd_dx_tmp_
         linear_bwd_dx(gemm_ctx_, dq_proj, lw.wq.as<bf16>(), bwd_dx_tmp_, S, q_dim,  D, stream, 0.0f);
         linear_bwd_dx(gemm_ctx_, dk_proj, lw.wk.as<bf16>(), bwd_dx_tmp_, S, kv_dim, D, stream, 1.0f);
         linear_bwd_dx(gemm_ctx_, bwd_dv_, lw.wv.as<bf16>(), bwd_dx_tmp_, S, kv_dim, D, stream, 1.0f);
 
-        // Pre-Attention RMSNorm backward -> bwd_dx_cur_
-        kernels::rmsnorm_backward(
-            bwd_dx_tmp_, x_in, lw.attn_norm.as<bf16>(), act_rstd_attn_,
-            bwd_dx_cur_, lg.d_attn_norm.as<float>(), S, D, stream);
-
-        // Combine residual gradient: d_x_in = d_x_mid + d_x_from_norm
-        launch_bf16_add(bwd_dx_mid_, bwd_dx_cur_, bwd_dx_cur_, static_cast<u64>(S) * D, stream);
+        // Fused Residual + Pre-Attention RMSNorm Backward: bwd_dx_cur_ = bwd_dx_mid_ + dnorm_dx
+        kernels::fused_residual_rmsnorm_backward(
+            bwd_dx_tmp_, bwd_dx_mid_, x_in, lw.attn_norm.as<bf16>(), act.rstd_attn,
+            bwd_dx_cur_, nullptr, lg.d_attn_norm.as<float>(), S, D, stream);
     }
 
     // 3. Embedding backward (accumulates into tied d_embed)

@@ -34,10 +34,13 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <mutex>
 #include <string>
 #include <thread>
+#include <unordered_set>
 #include <vector>
 
 namespace flint {
@@ -333,11 +336,15 @@ void print_chat_usage() {
         "  --tokenizer <path>       Path to .ftok tokenizer\n"
         "  --system <text>          System prompt\n"
         "  --prompt <text>          Single-shot prompt (non-interactive) and exit\n"
+        "  --batch-jsonl <path>     Batch inference input JSONL ({id,task,system,prompt}) for on-policy generation\n"
+        "  --out-jsonl <path>       Batch inference output JSONL ({id,task,system,prompt,student,...})\n"
+        "  --resume                 Skip already-generated IDs in --out-jsonl\n"
+        "  --limit <N>              Max records to process in --batch-jsonl mode\n"
         "  --temperature <float>    Sampling temperature (0 = greedy, default 0.7)\n"
         "  --top-k <int>            Top-K cutoff (default 40)\n"
         "  --top-p <float>          Top-P nucleus (default 0.9)\n"
         "  --min-p <float>          Min-P filter (default 0.05)\n"
-        "  --repetition-penalty <f> Repetition penalty (default 1.1)\n"
+        "  --repetition-penalty <f> Repetition penalty (alias --rep-penalty, default 1.12)\n"
         "  --max-tokens <N>         Max generated tokens per turn (default 256)\n"
         "  --seed <N>               Sampling RNG seed (default 42)\n"
         "  --no-cuda-graph          Disable CUDA Graph decode capture\n"
@@ -521,6 +528,10 @@ int cmd_chat(int argc, char** argv) {
     std::string model_path, tok_path;
     std::string system_prompt = "You are FlintLM, a helpful, concise bilingual assistant.";
     std::string single_prompt;
+    std::string batch_jsonl_in;
+    std::string batch_jsonl_out;
+    bool batch_resume = false;
+    u64 batch_limit   = 0;
     SamplingParams sp;
     bool no_graph = false;
     bool raw_mode = false;
@@ -538,11 +549,17 @@ int cmd_chat(int argc, char** argv) {
         else if (a == "--tokenizer" || a == "-t") { if (auto* v = need(a.c_str())) tok_path = v; else return 1; }
         else if (a == "--system")                 { if (auto* v = need(a.c_str())) system_prompt = v; else return 1; }
         else if (a == "--prompt" || a == "-p")    { if (auto* v = need(a.c_str())) single_prompt = v; else return 1; }
+        else if (a == "--batch-jsonl")            { if (auto* v = need(a.c_str())) batch_jsonl_in = v; else return 1; }
+        else if (a == "--out-jsonl")              { if (auto* v = need(a.c_str())) batch_jsonl_out = v; else return 1; }
+        else if (a == "--resume")                 { batch_resume = true; }
+        else if (a == "--limit")                  { if (auto* v = need(a.c_str())) batch_limit = std::strtoull(v, nullptr, 10); else return 1; }
         else if (a == "--temperature")            { if (auto* v = need(a.c_str())) sp.temperature = static_cast<f32>(std::atof(v)); else return 1; }
         else if (a == "--top-k")                  { if (auto* v = need(a.c_str())) sp.top_k = std::atoi(v); else return 1; }
         else if (a == "--top-p")                  { if (auto* v = need(a.c_str())) sp.top_p = static_cast<f32>(std::atof(v)); else return 1; }
         else if (a == "--min-p")                  { if (auto* v = need(a.c_str())) sp.min_p = static_cast<f32>(std::atof(v)); else return 1; }
-        else if (a == "--repetition-penalty")     { if (auto* v = need(a.c_str())) sp.repetition_penalty = static_cast<f32>(std::atof(v)); else return 1; }
+        else if (a == "--repetition-penalty" || a == "--rep-penalty") {
+            if (auto* v = need(a.c_str())) sp.repetition_penalty = static_cast<f32>(std::atof(v)); else return 1;
+        }
         else if (a == "--max-tokens")             { if (auto* v = need(a.c_str())) sp.max_new_tokens = static_cast<u32>(std::atoi(v)); else return 1; }
         else if (a == "--seed")                   { if (auto* v = need(a.c_str())) sp.seed = std::strtoull(v, nullptr, 10); else return 1; }
         else if (a == "--max-vram-mb")            { if (auto* v = need(a.c_str())) max_vram_ov = std::atoll(v); else return 1; }
@@ -588,6 +605,105 @@ int cmd_chat(int argc, char** argv) {
             return true;
         });
     };
+
+    if (!batch_jsonl_in.empty()) {
+        if (batch_jsonl_out.empty()) {
+            std::fprintf(stderr, "[chat][ERROR] --out-jsonl is required with --batch-jsonl.\n");
+            return 1;
+        }
+        std::unordered_set<std::string> done_ids;
+        if (batch_resume && std::filesystem::exists(batch_jsonl_out)) {
+            std::ifstream ex(batch_jsonl_out);
+            std::string ln;
+            while (std::getline(ex, ln)) {
+                json::Value obj;
+                if (json::parse(ln, obj) && obj.is_object()) {
+                    std::string id = obj.get_string("id");
+                    if (!id.empty()) done_ids.insert(std::move(id));
+                }
+            }
+        }
+        std::ifstream ifs(batch_jsonl_in);
+        if (!ifs) {
+            std::fprintf(stderr, "[chat][ERROR] Cannot open --batch-jsonl: %s\n", batch_jsonl_in.c_str());
+            return 1;
+        }
+        std::error_code ec;
+        const std::filesystem::path op(batch_jsonl_out);
+        if (op.has_parent_path()) std::filesystem::create_directories(op.parent_path(), ec);
+        std::ofstream ofs(batch_jsonl_out, batch_resume ? (std::ios::out | std::ios::app) : (std::ios::out | std::ios::trunc));
+        if (!ofs) {
+            std::fprintf(stderr, "[chat][ERROR] Cannot open --out-jsonl: %s\n", batch_jsonl_out.c_str());
+            return 1;
+        }
+
+        const auto bt0 = std::chrono::steady_clock::now();
+        std::string ln;
+        u64 row_no = 0, generated = 0, skipped = 0, total_gen_toks = 0;
+        while (std::getline(ifs, ln)) {
+            if (ln.empty()) continue;
+            ++row_no;
+            json::Value obj;
+            if (!json::parse(ln, obj) || !obj.is_object()) continue;
+            std::string id     = obj.get_string("id");
+            if (id.empty()) id = "row_" + std::to_string(row_no);
+            if (batch_resume && done_ids.find(id) != done_ids.end()) {
+                ++skipped;
+                continue;
+            }
+            const std::string task   = obj.get_string("task");
+            const std::string sys    = obj.has("system") ? obj.get_string("system") : system_prompt;
+            const std::string prompt = obj.get_string("prompt");
+            if (prompt.empty()) continue;
+
+            std::vector<ChatMessage> msgs;
+            if (!sys.empty()) msgs.push_back({"system", sys});
+            msgs.push_back({"user", prompt});
+
+            std::vector<u16> ptoks;
+            if (raw_mode) {
+                ptoks = tok.encode(prompt, false);
+            } else {
+                std::vector<u8> dummy_mask;
+                encode_chatml_raw(tok, msgs, true, ptoks, dummy_mask);
+            }
+            GenerationResult r = engine.generate(ptoks, sp, nullptr);
+            ++sp.seed;
+            if (!r.status.ok()) {
+                std::fprintf(stderr, "[chat][WARN] id=%s failed: %s\n", id.c_str(), r.status.message.c_str());
+                continue;
+            }
+
+            ofs << "{\"id\":\"" << json::escape(id)
+                << "\",\"task\":\"" << json::escape(task)
+                << "\",\"system\":\"" << json::escape(sys)
+                << "\",\"prompt\":\"" << json::escape(prompt)
+                << "\",\"student\":\"" << json::escape(r.text)
+                << "\",\"gen_tokens\":" << r.stats.generated_tokens
+                << ",\"finish_reason\":\"" << json::escape(r.stats.finish_reason) << "\"}\n";
+            ofs.flush();
+            ++generated;
+            total_gen_toks += r.stats.generated_tokens;
+            if ((generated % 50) == 0) {
+                const double el = std::max(1e-3, std::chrono::duration<double>(std::chrono::steady_clock::now() - bt0).count());
+                std::printf("[chat-batch] gen=%llu (skip=%llu) | %.1f tok/s | %.2f req/s | elapsed=%.1fs\n",
+                            static_cast<unsigned long long>(generated),
+                            static_cast<unsigned long long>(skipped),
+                            static_cast<double>(total_gen_toks) / el,
+                            static_cast<double>(generated) / el, el);
+                std::fflush(stdout);
+            }
+            if (batch_limit > 0 && generated >= batch_limit) break;
+        }
+        const double el = std::max(1e-3, std::chrono::duration<double>(std::chrono::steady_clock::now() - bt0).count());
+        std::printf("[chat-batch][DONE] generated=%llu skipped=%llu tokens=%llu (%.1f tok/s) elapsed=%.1fs -> %s\n",
+                    static_cast<unsigned long long>(generated),
+                    static_cast<unsigned long long>(skipped),
+                    static_cast<unsigned long long>(total_gen_toks),
+                    static_cast<double>(total_gen_toks) / el,
+                    el, batch_jsonl_out.c_str());
+        return 0;
+    }
 
     if (!single_prompt.empty()) {
         std::vector<ChatMessage> msgs;

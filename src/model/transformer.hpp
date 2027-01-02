@@ -33,8 +33,29 @@ struct CheckpointMeta {
     f32 last_train_loss = 0.0f;
 };
 
+// Per-layer saved forward activation bundle for Selective Activation Checkpointing.
+// Note: swiglu output is recomputed cheaply (~0.11 ms) from saved (gate, up) to save ~1.31 GiB on 320M.
+struct LayerActCache {
+    bf16*  x_norm    = nullptr; // [max_S, d_model]
+    float* rstd_attn = nullptr; // [max_S]
+    bf16*  q_raw     = nullptr; // [max_S, q_dim]
+    bf16*  k_raw     = nullptr; // [max_S, kv_dim]
+    bf16*  q_rope    = nullptr; // [max_S, q_dim]
+    bf16*  k_rope    = nullptr; // [max_S, kv_dim]
+    float* q_rstd    = nullptr; // [max_S * n_heads]
+    float* k_rstd    = nullptr; // [max_S * n_kv_heads]
+    bf16*  v         = nullptr; // [max_S, kv_dim]
+    bf16*  attn_out  = nullptr; // [max_S, q_dim]
+    float* lse       = nullptr; // [max_B * n_heads * max_T]
+    bf16*  h_mid     = nullptr; // [max_S, d_model]
+    bf16*  h_norm    = nullptr; // [max_S, d_model]
+    float* rstd_ffn  = nullptr; // [max_S]
+    bf16*  gate      = nullptr; // [max_S, d_ff]
+    bf16*  up        = nullptr; // [max_S, d_ff]
+};
+
 // Full-lifecycle FlintLM Transformer (Pre-RMSNorm + QK-Norm + NeoX RoPE + GQA + SwiGLU + Tied Emb)
-// Used by pretraining, SFT, DPO, and evaluation with Activation Checkpointing and a single static MemoryArena.
+// Supports Selective Activation Checkpointing (ckpt_every_k_layers: 0=all cached, 1=all recomputed, k>=2=recompute l%k==0).
 class FlintModel {
 public:
     FlintModel() = default;
@@ -42,6 +63,23 @@ public:
 
     FlintModel(const FlintModel&) = delete;
     FlintModel& operator=(const FlintModel&) = delete;
+
+    // Helper: returns true if layer `l` recomputes activations during backward under cadence `k`.
+    static bool layer_is_recomputed(u32 layer_idx, u32 ckpt_every_k) noexcept {
+        if (ckpt_every_k == 0) return false;
+        if (ckpt_every_k == 1) return true;
+        return (layer_idx % ckpt_every_k) == 0;
+    }
+
+    // Automatically select the fastest ckpt_every_k_layers (0 -> 8 -> 5 -> 4 -> 3 -> 2 -> 1) fitting inside max_arena_bytes.
+    static u32 choose_best_ckpt_k(const ModelConfig& cfg,
+                                  u32 max_batch_size,
+                                  u32 max_seq_len,
+                                  bool with_optimizer,
+                                  bool with_ref_weights,
+                                  u64 max_arena_bytes,
+                                  u32 ce_chunk_tokens = 1024,
+                                  u64 cublas_workspace_bytes = 64ULL * MiB);
 
     // Plan exact VRAM requirements before allocating GPU memory.
     static u64 plan_vram_bytes(const ModelConfig& cfg,
@@ -52,9 +90,10 @@ public:
                                bool with_ref_weights,
                                u32 ce_chunk_tokens = 1024,
                                u64 cublas_workspace_bytes = 64ULL * MiB,
-                               VramAllocationBreakdown* out_breakdown = nullptr);
+                               VramAllocationBreakdown* out_breakdown = nullptr,
+                               u32 ckpt_every_k_layers = 1);
 
-    // Initialize static MemoryArena, parameter views, activation checkpoint buffers, and GEMM context.
+    // Initialize static MemoryArena, parameter views, selective activation caches, and GEMM context.
     Status init(const ModelConfig& cfg,
                 u32 max_batch_size,
                 u32 max_seq_len,
@@ -63,7 +102,8 @@ public:
                 bool with_ref_weights,
                 const NvmlGuard* guard,
                 u32 ce_chunk_tokens = 1024,
-                u64 cublas_workspace_bytes = 64ULL * MiB);
+                u64 cublas_workspace_bytes = 64ULL * MiB,
+                u32 ckpt_every_k_layers = 1);
 
     void release();
 
@@ -77,9 +117,14 @@ public:
     void zero_grads(cudaStream_t stream = nullptr);
     void zero_optimizer(cudaStream_t stream = nullptr);
 
+    // Fetch accumulated step loss/valid_count across all micro-batches since zero_grads().
+    // When sync=false, enqueues async D2H copies (read after next stream sync, e.g. optimizer_step).
+    void fetch_step_loss(f32* out_loss_sum_host,
+                         i32* out_valid_count_host,
+                         bool sync = true,
+                         cudaStream_t stream = nullptr) const;
+
     // Forward pass through embeddings + all layers + final RMSNorm.
-    // When save_layer_inputs=true, saves layer boundary inputs for activation-checkpointed backward.
-    // When use_ref_weights=true, runs with frozen DPO reference BF16 weights.
     void forward_hidden(const i32* d_input_ids,
                         u32 B,
                         u32 T,
@@ -89,8 +134,6 @@ public:
                         cudaStream_t stream = nullptr);
 
     // Chunked LM Head + Fused Cross-Entropy Loss (and optional backward to d_final_norm_out & d_embed).
-    // If out_token_losses_d != nullptr, writes per-token FP32 NLL [B * T] on device.
-    // If d_token_grad_scales != nullptr, scales per-token CE gradients (used for batched DPO).
     void compute_chunked_ce(const i32* d_target_ids,
                             u32 B,
                             u32 T,
@@ -103,7 +146,7 @@ public:
                             const f32* d_token_grad_scales = nullptr,
                             cudaStream_t stream = nullptr);
 
-    // Full layer-by-layer activation-checkpointed backward pass from d_final_norm_out down to d_embed.
+    // Full layer-by-layer backward pass (skips recomputation for cached layers!).
     void backward_from_hidden(const i32* d_input_ids,
                               u32 B,
                               u32 T,
@@ -124,7 +167,7 @@ public:
                           const i32* d_pos_ids = nullptr,
                           cudaStream_t stream = nullptr);
 
-    // Compute exact full logits for small verification batches (B*T <= ce_chunk_tokens) -> host FP32.
+    // Compute exact full logits for small verification batches -> host FP32.
     Status forward_logits_host(const i32* d_input_ids,
                                u32 B,
                                u32 T,
@@ -133,7 +176,6 @@ public:
                                cudaStream_t stream = nullptr);
 
     // Global grad norm + decoupled AdamW update (decay group + no-decay norm group).
-    // Returns clipped pre-clip L2 grad norm in *out_grad_norm if non-null.
     void optimizer_step(f32 lr,
                         f32 beta1,
                         f32 beta2,
@@ -161,6 +203,8 @@ public:
     u32 max_batch_size() const noexcept { return max_B_; }
     u32 max_seq_len() const noexcept { return max_T_; }
     u32 ce_chunk_tokens() const noexcept { return ce_chunk_tokens_; }
+    u32 ckpt_every_k_layers() const noexcept { return ckpt_every_k_; }
+    u32 cached_layer_count() const noexcept { return static_cast<u32>(layer_act_caches_.size()); }
 
     bf16* weights_bf16_base() noexcept { return weights_bf16_base_; }
     float* master_fp32_base() noexcept { return master_fp32_base_; }
@@ -180,6 +224,7 @@ private:
                             const ModelWeightViews& w,
                             const bf16* x_in,
                             bf16* x_out,
+                            LayerActCache& act,
                             u32 B,
                             u32 T,
                             bool save_for_bwd,
@@ -190,6 +235,7 @@ private:
     u32 max_B_           = 0;
     u32 max_T_           = 0;
     u32 ce_chunk_tokens_ = 1024;
+    u32 ckpt_every_k_    = 1;
     bool for_training_   = false;
     bool with_optimizer_ = false;
     bool with_ref_       = false;
@@ -216,32 +262,22 @@ private:
     ModelWeightViews ref_weights_{};
     ModelGradViews   grads_{};
 
-    // Activation checkpointing boundary buffers
-    // layer_inputs_: [n_layers, max_B * max_T, d_model] (when for_training_)
-    // or 2 ping-pong buffers when inference/eval only.
+    // Layer boundary inputs & final hidden buffers
     bf16*  layer_inputs_     = nullptr;
     bf16*  final_hidden_     = nullptr; // [max_S, d_model]
     bf16*  final_norm_out_   = nullptr; // [max_S, d_model]
     float* final_rstd_       = nullptr; // [max_S]
 
-    // Single-layer forward/recompute scratch buffers (shared across all layers!)
-    bf16*  act_x_norm_       = nullptr; // [max_S, d_model]
-    float* act_rstd_attn_    = nullptr; // [max_S]
-    bf16*  act_q_raw_        = nullptr; // [max_S, q_dim]
-    bf16*  act_k_raw_        = nullptr; // [max_S, kv_dim]
-    bf16*  act_q_rope_       = nullptr; // [max_S, q_dim]
-    bf16*  act_k_rope_       = nullptr; // [max_S, kv_dim]
-    float* act_q_rstd_       = nullptr; // [max_S * n_heads]
-    float* act_k_rstd_       = nullptr; // [max_S * n_kv_heads]
-    bf16*  act_v_            = nullptr; // [max_S, kv_dim]
-    bf16*  act_attn_out_     = nullptr; // [max_S, q_dim]
-    float* act_lse_          = nullptr; // [max_B * n_heads * max_T]
+    // Selective Checkpointing activation caches:
+    // layer_to_cache_slot_[l] >= 0 => cached in layer_act_caches_[slot] (zero recompute in backward!)
+    // layer_to_cache_slot_[l] == -1 => uses shared scratch_act_ and recomputes during backward.
+    std::vector<i32>           layer_to_cache_slot_;
+    std::vector<LayerActCache> layer_act_caches_;
+    LayerActCache              scratch_act_{};
+    bool                       has_scratch_act_ = false;
+
+    // Shared transient forward buffers (never needed to persist across layers)
     bf16*  act_attn_proj_    = nullptr; // [max_S, d_model]
-    bf16*  act_h_mid_        = nullptr; // [max_S, d_model]
-    bf16*  act_h_norm_       = nullptr; // [max_S, d_model]
-    float* act_rstd_ffn_     = nullptr; // [max_S]
-    bf16*  act_gate_         = nullptr; // [max_S, d_ff]
-    bf16*  act_up_           = nullptr; // [max_S, d_ff]
     bf16*  act_swiglu_       = nullptr; // [max_S, d_ff]
 
     // Backward scratch buffers (training only)
@@ -261,8 +297,8 @@ private:
 
     // Chunked LM Head logits buffer (in-place dlogits) + scalar accumulators
     bf16*  ce_logits_        = nullptr; // [ce_chunk_tokens_, vocab_size]
-    float* d_loss_sum_       = nullptr; // [1]
-    i32*   d_valid_count_    = nullptr; // [1]
+    float* d_loss_sum_       = nullptr; // [3]: [0]=mb_total, [1]=chunk, [2]=step_total
+    i32*   d_valid_count_    = nullptr; // [3]: [0]=mb_total, [1]=chunk, [2]=step_total
     float* d_grad_norm_sq_   = nullptr; // [1]
 };
 

@@ -64,6 +64,8 @@ void print_dpo_usage() {
         "  --grad-accum <N>         Gradient accumulation steps\n"
         "  --seq-len <N>            Sequence length (default 768)\n"
         "  --log-interval <N>       Log every N steps (default 10)\n"
+        "  --ckpt-every-k <N>       Selective checkpointing: 0=off(fastest), 1=all, k>=2=every k-th layer\n"
+        "  --auto-ckpt              Auto-pick fastest ckpt-every-k fitting inside VRAM budget\n"
         "  --max-vram-mb <N>        VRAM budget in MiB (<= 15360)\n"
         "  --seed <N>               Shuffle seed (default 42)\n");
 }
@@ -77,7 +79,8 @@ int cmd_dpo(int argc, char** argv) {
     u32 seq_len      = 768;
     u32 log_interval = 10;
     float sft_reg    = 0.05f;
-    i64 steps_ov = -1, mb_ov = -1, ga_ov = -1, max_vram_ov = -1;
+    i64 steps_ov = -1, mb_ov = -1, ga_ov = -1, max_vram_ov = -1, ckpt_k_ov = -1;
+    bool auto_ckpt_ov = false;
     double lr_ov = -1.0, beta_ov = -1.0;
     u64 seed = 42;
 
@@ -103,6 +106,8 @@ int cmd_dpo(int argc, char** argv) {
         else if (a == "--grad-accum")    { if (auto* v = need(a.c_str())) ga_ov = std::atoll(v); else return 1; }
         else if (a == "--seq-len")       { if (auto* v = need(a.c_str())) seq_len = static_cast<u32>(std::atoi(v)); else return 1; }
         else if (a == "--log-interval")  { if (auto* v = need(a.c_str())) log_interval = static_cast<u32>(std::atoi(v)); else return 1; }
+        else if (a == "--ckpt-every-k")  { if (auto* v = need(a.c_str())) ckpt_k_ov = std::atoll(v); else return 1; }
+        else if (a == "--auto-ckpt")     { auto_ckpt_ov = true; }
         else if (a == "--max-vram-mb")   { if (auto* v = need(a.c_str())) max_vram_ov = std::atoll(v); else return 1; }
         else if (a == "--seed")          { if (auto* v = need(a.c_str())) seed = std::strtoull(v, nullptr, 10); else return 1; }
         else { std::fprintf(stderr, "[dpo] Unknown option: %s\n", a.c_str()); return 1; }
@@ -152,9 +157,17 @@ int cmd_dpo(int argc, char** argv) {
     const u32 GA = cfg.align.dpo_grad_accum_steps;
 
     // Allocate model with frozen reference BF16 weights inside the same static <= 15 GiB arena
+    u32 eff_ckpt_k = (ckpt_k_ov >= 0) ? static_cast<u32>(ckpt_k_ov) : cfg.train.ckpt_every_k_layers;
+    if (auto_ckpt_ov || cfg.train.auto_selective_ckpt) {
+        const u64 cap_bytes = guard.effective_max_vram_bytes();
+        const u64 target = cap_bytes > (1024ULL * MiB) ? (cap_bytes - 1024ULL * MiB) : cap_bytes;
+        eff_ckpt_k = FlintModel::choose_best_ckpt_k(cfg.model, B, seq_len, true, true, target, 1024);
+    }
     FlintModel model;
-    st = model.init(cfg.model, B, seq_len, true, true, true /* with_ref_weights */, &guard, 1024);
+    st = model.init(cfg.model, B, seq_len, true, true, true /* with_ref_weights */, &guard, 1024, 64ULL * MiB, eff_ckpt_k);
     if (!st.ok()) { std::fprintf(stderr, "[dpo][ERROR] Model init: %s\n", st.message.c_str()); return 1; }
+    std::printf("[dpo] Selective Checkpointing: ckpt_every_k=%u (%u/%u layers cached)\n",
+                model.ckpt_every_k_layers(), model.cached_layer_count(), cfg.model.n_layers);
     std::printf("%s\n", model.arena().format_report("FlintLM DPO Arena (Policy + Frozen Ref)").c_str());
 
     cudaStream_t stream = nullptr;
