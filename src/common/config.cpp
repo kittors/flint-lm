@@ -193,6 +193,8 @@ Status ConfigLoader::load_file(const std::string& path, FlintConfig& cfg) {
             else if (key == "eps")                     ok = parse_f32(val, cfg.train.eps);
             else if (key == "grad_clip")               ok = parse_f32(val, cfg.train.grad_clip);
             else if (key == "activation_checkpointing") ok = parse_bool(val, cfg.train.activation_checkpointing);
+            else if (key == "ckpt_every_k_layers")     ok = parse_u32(val, cfg.train.ckpt_every_k_layers);
+            else if (key == "auto_selective_ckpt")     ok = parse_bool(val, cfg.train.auto_selective_ckpt);
             else if (key == "use_bf16")                ok = parse_bool(val, cfg.train.use_bf16);
             else if (key == "seed")                    ok = parse_u64(val, cfg.train.seed);
             else if (key == "eval_interval")           ok = parse_u32(val, cfg.train.eval_interval);
@@ -236,6 +238,26 @@ Status ConfigLoader::load_file(const std::string& path, FlintConfig& cfg) {
             else if (key == "max_new_tokens")      ok = parse_u32(val, cfg.infer.max_new_tokens);
             else if (key == "http_host")           cfg.infer.http_host = val;
             else if (key == "http_port")           ok = parse_u16(val, cfg.infer.http_port);
+            else ok = false;
+        } else if (section == "distill") {
+            if (key == "endpoint_url")           cfg.distill.endpoint_url = val;
+            else if (key == "model")             cfg.distill.model = val;
+            else if (key == "api_key_file")      cfg.distill.api_key_file = val;
+            else if (key == "input_path")        cfg.distill.input_path = val;
+            else if (key == "output_path")       cfg.distill.output_path = val;
+            else if (key == "mode")              cfg.distill.mode = to_lower(val);
+            else if (key == "concurrency")       ok = parse_u32(val, cfg.distill.concurrency);
+            else if (key == "max_tokens")        ok = parse_u32(val, cfg.distill.max_tokens);
+            else if (key == "temperature")       ok = parse_f32(val, cfg.distill.temperature);
+            else if (key == "top_p")             ok = parse_f32(val, cfg.distill.top_p);
+            else if (key == "reasoning_effort")  cfg.distill.reasoning_effort = val;
+            else if (key == "terse")             ok = parse_bool(val, cfg.distill.terse);
+            else if (key == "strip_think_tags")  ok = parse_bool(val, cfg.distill.strip_think_tags);
+            else if (key == "timeout_sec")       ok = parse_u32(val, cfg.distill.timeout_sec);
+            else if (key == "max_retries")       ok = parse_u32(val, cfg.distill.max_retries);
+            else if (key == "backoff_base_ms")   ok = parse_u32(val, cfg.distill.backoff_base_ms);
+            else if (key == "slow_response_ms")  ok = parse_u32(val, cfg.distill.slow_response_ms);
+            else if (key == "resume")            ok = parse_bool(val, cfg.distill.resume);
             else ok = false;
         } else if (section == "vram_guard") {
             if (key == "device_id")                 ok = parse_i32(val, cfg.vram_guard.device_id);
@@ -294,7 +316,12 @@ std::string ConfigLoader::summary(const FlintConfig& cfg) {
         << ", seq_len=" << cfg.train.seq_len
         << ", tokens/step=" << global_batch_tokens
         << ", ckpt=" << (cfg.train.activation_checkpointing ? "on" : "off")
+        << " (every_k=" << cfg.train.ckpt_every_k_layers
+        << ", auto=" << (cfg.train.auto_selective_ckpt ? "on" : "off") << ")"
         << ", bf16=" << (cfg.train.use_bf16 ? "on" : "off") << "\n"
+        << "Infer: quant=" << cfg.infer.quant_mode
+        << ", rep_penalty=" << cfg.infer.repetition_penalty
+        << ", cuda_graph=" << (cfg.infer.use_cuda_graph ? "on" : "off") << "\n"
         << "Guard: device=" << cfg.vram_guard.device_id
         << ", max_vram_mb=" << cfg.vram_guard.max_vram_mb
         << " (hard_cap<=" << HARD_VRAM_LIMIT_MB << " MiB default)"

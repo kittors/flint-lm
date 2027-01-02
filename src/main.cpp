@@ -49,6 +49,7 @@ FLINT_WEAK int cmd_tokenizer(int, char**) { return unlinked_stub("tokenizer"); }
 FLINT_WEAK int cmd_train(int, char**)     { return unlinked_stub("train"); }
 FLINT_WEAK int cmd_sft(int, char**)       { return unlinked_stub("sft"); }
 FLINT_WEAK int cmd_dpo(int, char**)       { return unlinked_stub("dpo"); }
+FLINT_WEAK int cmd_distill(int, char**)   { return unlinked_stub("distill"); }
 FLINT_WEAK int cmd_quantize(int, char**)  { return unlinked_stub("quantize"); }
 FLINT_WEAK int cmd_serve(int, char**)     { return unlinked_stub("serve"); }
 FLINT_WEAK int cmd_chat(int, char**)      { return unlinked_stub("chat"); }
@@ -75,6 +76,7 @@ void print_usage() {
         "  train       Pretrain Flint-125M / Flint-320M in BF16 mixed precision\n"
         "  sft         Supervised Fine-Tuning with assistant-only loss masking\n"
         "  dpo         Direct Preference Optimization alignment\n"
+        "  distill     Pure-C++20 polite OpenAI-compatible teacher distillation client\n"
         "  quantize    Export .flint weights in BF16 / INT8 / W4A16\n"
         "  serve       Start pure-C++ epoll OpenAI-compatible HTTP/SSE server\n"
         "  chat        Interactive CLI chat session\n"
@@ -262,6 +264,7 @@ int main(int argc, char** argv) {
     if (cmd == "train")        return flint::cmd_train(sub_argc, sub_argv);
     if (cmd == "sft")          return flint::cmd_sft(sub_argc, sub_argv);
     if (cmd == "dpo")          return flint::cmd_dpo(sub_argc, sub_argv);
+    if (cmd == "distill")      return flint::cmd_distill(sub_argc, sub_argv);
     if (cmd == "quantize")     return flint::cmd_quantize(sub_argc, sub_argv);
     if (cmd == "serve")        return flint::cmd_serve(sub_argc, sub_argv);
     if (cmd == "chat")         return flint::cmd_chat(sub_argc, sub_argv);

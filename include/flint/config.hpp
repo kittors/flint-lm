@@ -94,6 +94,12 @@ struct TrainConfig {
     f32 eps              = 1e-8f;
     f32 grad_clip        = 1.0f;
     bool activation_checkpointing = true;
+    // Selective activation checkpointing cadence:
+    //   0      = disabled (keep all layer activations in VRAM, fastest)
+    //   1      = checkpoint every layer (recompute all layers, minimum VRAM)
+    //   k >= 2 = recompute every k-th layer (layer_idx % k == 0); keep activations for other layers
+    u32 ckpt_every_k_layers = 1;
+    bool auto_selective_ckpt = false;
     bool use_bf16        = true;
     u64 seed             = 42;
     u32 eval_interval    = 200;
@@ -135,10 +141,31 @@ struct InferConfig {
     i32 top_k              = 40;
     f32 top_p              = 0.9f;
     f32 min_p              = 0.05f;
-    f32 repetition_penalty = 1.1f;
+    f32 repetition_penalty = 1.12f;
     u32 max_new_tokens     = 512;
     std::string http_host  = "127.0.0.1";
     u16 http_port          = 8080;
+};
+
+struct DistillConfig {
+    std::string endpoint_url = "http://127.0.0.1:5000/v1/chat/completions";
+    std::string model        = "qwen4";
+    std::string api_key_file; // Optional path to bearer key file (never hardcoded in repo)
+    std::string input_path;   // Input prompts / seed records JSONL
+    std::string output_path;  // Output distilled JSONL (append & resume-safe)
+    std::string mode         = "sft"; // textbook | sft | dpo_refine
+    u32 concurrency          = 4;     // Polite cap (<= 4 on shared production hosts)
+    u32 max_tokens           = 1024;
+    f32 temperature          = 0.7f;
+    f32 top_p                = 0.9f;
+    std::string reasoning_effort = "none"; // Sent in request payload (e.g. "none" / "low" / "")
+    bool terse               = true;  // Request concise teacher answers without verbose filler
+    bool strip_think_tags    = true;  // Strip <think>...</think> blocks automatically
+    u32 timeout_sec          = 120;
+    u32 max_retries          = 6;
+    u32 backoff_base_ms      = 1000;  // Exponential backoff on 409/429/5xx/slow responses
+    u32 slow_response_ms     = 15000; // Shared-host latency guard threshold
+    bool resume              = true;  // Skip already-completed IDs in output_path
 };
 
 struct VramGuardConfig {
@@ -157,6 +184,7 @@ struct FlintConfig {
     TrainConfig     train;
     AlignConfig     align;
     InferConfig     infer;
+    DistillConfig   distill;
     VramGuardConfig vram_guard;
 };
 

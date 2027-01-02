@@ -93,6 +93,7 @@ int cmd_tokenizer(int argc, char** argv);
 int cmd_train(int argc, char** argv);
 int cmd_sft(int argc, char** argv);
 int cmd_dpo(int argc, char** argv);
+int cmd_distill(int argc, char** argv);
 int cmd_quantize(int argc, char** argv);
 int cmd_serve(int argc, char** argv);
 int cmd_chat(int argc, char** argv);
