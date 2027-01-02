@@ -32,10 +32,10 @@ __global__ void rope_neox_kernel(
 
         const int pos = (pos_ids != nullptr) ? pos_ids[tok] : (tok % T);
         // inv_freq = theta_base^(-2 * pair_idx / head_dim) = expf(-2 * pair_idx / head_dim * log(theta))
-        const float freq = expf(static_cast<float>(pair_idx) * inv_log_theta);
+        const float freq = __expf(static_cast<float>(pair_idx) * inv_log_theta);
         const float angle = static_cast<float>(pos) * freq;
         float s, c;
-        sincosf(angle, &s, &c);
+        __sincosf(angle, &s, &c);
         if constexpr (IS_BACKWARD) {
             s = -s;
         }
@@ -85,10 +85,10 @@ __global__ void rope_neox_shared_trig_kernel(
     __shared__ float smem_sin[128];
 
     if (threadIdx.x < half_dim) {
-        const float freq  = expf(static_cast<float>(threadIdx.x) * inv_log_theta);
+        const float freq  = __expf(static_cast<float>(threadIdx.x) * inv_log_theta);
         const float angle = static_cast<float>(pos) * freq;
         float s, c;
-        sincosf(angle, &s, &c);
+        __sincosf(angle, &s, &c);
         smem_cos[threadIdx.x] = c;
         smem_sin[threadIdx.x] = IS_BACKWARD ? -s : s;
     }

@@ -5,7 +5,7 @@ namespace flint::kernels {
 namespace {
 
 __device__ __forceinline__ float silu_f32(float x) {
-    return x / (1.0f + expf(-x));
+    return x / (1.0f + __expf(-x));
 }
 
 __device__ __forceinline__ void swiglu_bwd_elem(
@@ -14,7 +14,7 @@ __device__ __forceinline__ void swiglu_bwd_elem(
     float u,
     float& dg,
     float& du) {
-    const float sig  = 1.0f / (1.0f + expf(-g));
+    const float sig  = 1.0f / (1.0f + __expf(-g));
     const float silu = g * sig;
     du = dout * silu;
     const float dsilu_dg = sig * (1.0f + g * (1.0f - sig));

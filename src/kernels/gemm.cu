@@ -56,6 +56,10 @@ struct GemmCacheKeyHash {
 
 struct CachedHeuristic {
     bool valid = false;
+    cublasLtMatmulDesc_t matmul_desc = nullptr;
+    cublasLtMatrixLayout_t b_desc = nullptr;
+    cublasLtMatrixLayout_t a_desc = nullptr;
+    cublasLtMatrixLayout_t c_desc = nullptr;
     cublasLtMatmulAlgo_t algo{};
 };
 
@@ -91,6 +95,17 @@ GemmContext* gemm_context_create(void* workspace, size_t workspace_bytes) {
 
 void gemm_context_destroy(GemmContext* ctx) {
     if (ctx == nullptr) return;
+    {
+        std::lock_guard<std::mutex> lock(ctx->cache_mu);
+        for (auto& kv : ctx->algo_cache) {
+            CachedHeuristic& c = kv.second;
+            if (c.c_desc != nullptr) cublasLtMatrixLayoutDestroy(c.c_desc);
+            if (c.a_desc != nullptr) cublasLtMatrixLayoutDestroy(c.a_desc);
+            if (c.b_desc != nullptr) cublasLtMatrixLayoutDestroy(c.b_desc);
+            if (c.matmul_desc != nullptr) cublasLtMatmulDescDestroy(c.matmul_desc);
+        }
+        ctx->algo_cache.clear();
+    }
     if (ctx->lt_handle != nullptr) cublasLtDestroy(ctx->lt_handle);
     if (ctx->cublas_handle != nullptr) cublasDestroy(ctx->cublas_handle);
     delete ctx;
@@ -522,26 +537,6 @@ void launch_cublaslt_gemm(
     const cublasOperation_t op_b = trans_b ? CUBLAS_OP_T : CUBLAS_OP_N;
     const cublasOperation_t op_a = trans_a ? CUBLAS_OP_T : CUBLAS_OP_N;
 
-    const uint64_t b_rows = trans_b ? static_cast<uint64_t>(K) : static_cast<uint64_t>(N);
-    const uint64_t b_cols = trans_b ? static_cast<uint64_t>(N) : static_cast<uint64_t>(K);
-    const uint64_t a_rows = trans_a ? static_cast<uint64_t>(M) : static_cast<uint64_t>(K);
-    const uint64_t a_cols = trans_a ? static_cast<uint64_t>(K) : static_cast<uint64_t>(M);
-
-    cublasLtMatmulDesc_t matmul_desc = nullptr;
-    cublasLtMatrixLayout_t b_desc = nullptr;
-    cublasLtMatrixLayout_t a_desc = nullptr;
-    cublasLtMatrixLayout_t c_desc = nullptr;
-
-    FLINT_CUBLAS_CHECK(cublasLtMatmulDescCreate(&matmul_desc, CUBLAS_COMPUTE_32F, CUDA_R_32F));
-    FLINT_CUBLAS_CHECK(cublasLtMatmulDescSetAttribute(
-        matmul_desc, CUBLASLT_MATMUL_DESC_TRANSA, &op_b, sizeof(op_b)));
-    FLINT_CUBLAS_CHECK(cublasLtMatmulDescSetAttribute(
-        matmul_desc, CUBLASLT_MATMUL_DESC_TRANSB, &op_a, sizeof(op_a)));
-
-    FLINT_CUBLAS_CHECK(cublasLtMatrixLayoutCreate(&b_desc, CUDA_R_16BF, b_rows, b_cols, ldb));
-    FLINT_CUBLAS_CHECK(cublasLtMatrixLayoutCreate(&a_desc, CUDA_R_16BF, a_rows, a_cols, lda));
-    FLINT_CUBLAS_CHECK(cublasLtMatrixLayoutCreate(&c_desc, out_type, N, M, ldc));
-
     const GemmCacheKey key{
         trans_a ? 1 : 0, trans_b ? 1 : 0, M, N, K, lda, ldb, ldc, IS_FP32_OUT ? 1 : 0
     };
@@ -556,6 +551,26 @@ void launch_cublaslt_gemm(
     }
 
     if (!cached.valid) {
+        const uint64_t b_rows = trans_b ? static_cast<uint64_t>(K) : static_cast<uint64_t>(N);
+        const uint64_t b_cols = trans_b ? static_cast<uint64_t>(N) : static_cast<uint64_t>(K);
+        const uint64_t a_rows = trans_a ? static_cast<uint64_t>(M) : static_cast<uint64_t>(K);
+        const uint64_t a_cols = trans_a ? static_cast<uint64_t>(K) : static_cast<uint64_t>(M);
+
+        cublasLtMatmulDesc_t matmul_desc = nullptr;
+        cublasLtMatrixLayout_t b_desc = nullptr;
+        cublasLtMatrixLayout_t a_desc = nullptr;
+        cublasLtMatrixLayout_t c_desc = nullptr;
+
+        FLINT_CUBLAS_CHECK(cublasLtMatmulDescCreate(&matmul_desc, CUBLAS_COMPUTE_32F, CUDA_R_32F));
+        FLINT_CUBLAS_CHECK(cublasLtMatmulDescSetAttribute(
+            matmul_desc, CUBLASLT_MATMUL_DESC_TRANSA, &op_b, sizeof(op_b)));
+        FLINT_CUBLAS_CHECK(cublasLtMatmulDescSetAttribute(
+            matmul_desc, CUBLASLT_MATMUL_DESC_TRANSB, &op_a, sizeof(op_a)));
+
+        FLINT_CUBLAS_CHECK(cublasLtMatrixLayoutCreate(&b_desc, CUDA_R_16BF, b_rows, b_cols, ldb));
+        FLINT_CUBLAS_CHECK(cublasLtMatrixLayoutCreate(&a_desc, CUDA_R_16BF, a_rows, a_cols, lda));
+        FLINT_CUBLAS_CHECK(cublasLtMatrixLayoutCreate(&c_desc, out_type, N, M, ldc));
+
         cublasLtMatmulPreference_t pref = nullptr;
         FLINT_CUBLAS_CHECK(cublasLtMatmulPreferenceCreate(&pref));
         FLINT_CUBLAS_CHECK(cublasLtMatmulPreferenceSetAttribute(
@@ -570,10 +585,27 @@ void launch_cublaslt_gemm(
         cublasLtMatmulPreferenceDestroy(pref);
 
         if (hs == CUBLAS_STATUS_SUCCESS && returned > 0 && heur.state == CUBLAS_STATUS_SUCCESS) {
-            cached.valid = true;
-            cached.algo  = heur.algo;
             std::lock_guard<std::mutex> lock(ctx->cache_mu);
-            ctx->algo_cache[key] = cached;
+            auto [it, inserted] = ctx->algo_cache.emplace(key, CachedHeuristic{});
+            if (inserted) {
+                it->second.valid       = true;
+                it->second.matmul_desc = matmul_desc;
+                it->second.b_desc      = b_desc;
+                it->second.a_desc      = a_desc;
+                it->second.c_desc      = c_desc;
+                it->second.algo        = heur.algo;
+            } else {
+                cublasLtMatrixLayoutDestroy(c_desc);
+                cublasLtMatrixLayoutDestroy(a_desc);
+                cublasLtMatrixLayoutDestroy(b_desc);
+                cublasLtMatmulDescDestroy(matmul_desc);
+            }
+            cached = it->second;
+        } else {
+            cublasLtMatrixLayoutDestroy(c_desc);
+            cublasLtMatrixLayoutDestroy(a_desc);
+            cublasLtMatrixLayoutDestroy(b_desc);
+            cublasLtMatmulDescDestroy(matmul_desc);
         }
     }
 
@@ -581,23 +613,18 @@ void launch_cublaslt_gemm(
     if (cached.valid) {
         st = cublasLtMatmul(
             ctx->lt_handle,
-            matmul_desc,
+            cached.matmul_desc,
             &alpha,
-            B, b_desc,
-            A, a_desc,
+            B, cached.b_desc,
+            A, cached.a_desc,
             &beta,
-            C, c_desc,
-            C, c_desc,
+            C, cached.c_desc,
+            C, cached.c_desc,
             &cached.algo,
             ctx->workspace,
             ctx->workspace_bytes,
             stream);
     }
-
-    cublasLtMatrixLayoutDestroy(c_desc);
-    cublasLtMatrixLayoutDestroy(a_desc);
-    cublasLtMatrixLayoutDestroy(b_desc);
-    cublasLtMatmulDescDestroy(matmul_desc);
 
     if (st != CUBLAS_STATUS_SUCCESS) {
         cublasSetStream(ctx->cublas_handle, stream);

@@ -8,6 +8,33 @@ namespace {
 // RMSNorm Forward
 // ============================================================================
 
+// Specialized BF162 vectorized warp-per-row path for dim == 64 (QK-Norm):
+// 32 lanes x 1 BF162 (4B) = 128B single coalesced cache line per row, zero smem!
+__global__ void rmsnorm_forward_dim64_vec2_kernel(
+    const bf16* __restrict__ x,
+    const bf16* __restrict__ weight,
+    bf16* __restrict__ out,
+    float* __restrict__ rstd,
+    int rows,
+    float eps) {
+    const int warp_id = (blockIdx.x * blockDim.x + threadIdx.x) >> 5;
+    const int lane    = threadIdx.x & 31;
+    if (warp_id >= rows) return;
+
+    const __nv_bfloat162* x2 = reinterpret_cast<const __nv_bfloat162*>(x + static_cast<int64_t>(warp_id) * 64);
+    const __nv_bfloat162* w2 = reinterpret_cast<const __nv_bfloat162*>(weight);
+    __nv_bfloat162* o2       = reinterpret_cast<__nv_bfloat162*>(out + static_cast<int64_t>(warp_id) * 64);
+
+    const float2 xv = __bfloat1622float2(x2[lane]);
+    const float sum_sq = detail::warp_reduce_sum(xv.x * xv.x + xv.y * xv.y);
+    const float inv_rms = rsqrtf(sum_sq * (1.0f / 64.0f) + eps);
+    if (rstd != nullptr && lane == 0) {
+        rstd[warp_id] = inv_rms;
+    }
+    const float2 wv = __bfloat1622float2(w2[lane]);
+    o2[lane] = __float22bfloat162_rn(make_float2(xv.x * inv_rms * wv.x, xv.y * inv_rms * wv.y));
+}
+
 // Fast warp-per-row path for small dim (e.g., QK-Norm dim=64, 128).
 // Zero shared memory, zero __syncthreads(), single-pass register cached!
 template <int MAX_ELEMS_PER_LANE>
@@ -584,6 +611,16 @@ void rmsnorm_forward(
     cudaStream_t stream) {
     if (rows <= 0 || dim <= 0) return;
 
+    if (dim == 64 &&
+        ((reinterpret_cast<uintptr_t>(x) & 3ULL) == 0ULL) &&
+        ((reinterpret_cast<uintptr_t>(weight) & 3ULL) == 0ULL) &&
+        ((reinterpret_cast<uintptr_t>(out) & 3ULL) == 0ULL)) {
+        constexpr int THREADS = 256;
+        const int blocks = detail::ceil_div(rows, THREADS / 32);
+        rmsnorm_forward_dim64_vec2_kernel<<<blocks, THREADS, 0, stream>>>(
+            x, weight, out, rstd, rows, eps);
+        return;
+    }
     if (dim <= 64) {
         constexpr int THREADS = 256; // 8 warps per block = 8 rows per block
         const int blocks = detail::ceil_div(rows, THREADS / 32);
