@@ -38,14 +38,14 @@
 
 | 运行时纯净度 | Blackwell 算子独占峰值 (`sm_120a`) | 纯 C++20 语料与 32K BPE | 正确性与生产安全门禁 |
 | :--- | :--- | :--- | :--- |
-| **0% Python / PyTorch**<br/>单一原生 `flint` 二进制（`g++` + `nvcc` + `cublasLt`） | **291.84 TFLOPS** BF16 GEMM (`cuBLASLt`)<br/>**56.7–65.0 TFLOPS** FA-2 v2 反向 (**2.91–3.84×**) | **4.46B** 预训练与退火打包 Token<br/>**411.26 MB/s** 英文编码 · `18.97s` 词表训练 | **97 / 97** FP64 与有限差分梯度校验通过<br/>三连 Sanitizer **0 错误** · 320M 峰值 **7.89 GiB** |
+| **0% Python / PyTorch**<br/>单一原生 `flint` 二进制（`g++` + `nvcc` + `cublasLt`） | **292.45 TFLOPS** BF16 GEMM (`cuBLASLt`)<br/>**192.6 / 145.7 TF** FA-2 v3 PTX (**6.3–8.6×**) | **4.46B** 预训练与退火打包 Token<br/>**411.26 MB/s** 英文编码 · `18.97s` 词表训练 | **97 / 97** FP64 与有限差分梯度校验通过<br/>三连 Sanitizer **0 错误** · 320M **89.7K tok/s** |
 
-> **全生命周期验收汇总（M0 → M5 全部收官）：**
-> - **M0（已验收）：** 多架构 C++20/CUDA 构建系统、四大二进制格式契约（`.fbin`/`.ftok`/`.flint`/`.fckpt`）与按 PID 精确 NVML 礼让守卫。
-> - **M1（已验收）：** 24 核纯 C++20 清洗/去重/13-gram 防污染流水线（`314 万 → 301 万` 篇）与 32K Byte-Level BPE（含 SFT-HQ 与 1:1 DPO 均衡器共 `77/77` 单测全过）。
-> - **M2（已验收）：** 全套前反向手写 CUDA 算子库（`FlashAttention-2 v2` 独占高达 `65.0 TFLOPS`、原地分块交叉熵、W4A16/INT8 Decode GEMV、融合 AdamW）。
-> - **M3–M4（已验收 — Flint-125M 全闭环）：** 预训练（`145.8K tok/s`, 显存死锁 `4,008 MiB`）→ `T=2048` 退火（`EN 87.41 / ZH 42.57 PPL`）→ SFT → DPO → W4A16 **`2,057.6 tok/s`** (`B=1`) / BF16 **`9,460.6 tok/s`** (`B=8`) / 纯 C++ SSE **`1,783.6 tok/s`** (`TTFT 4.02 ms`)。
-> - **M5（已验收 — Flint-320M 主力旗舰闭环）：** 32 层深窄预训练（`58.6K tok/s`, 显存死锁 `8,076 MiB`）仅用 `131M` tok 即反超 125M 退火终值 → 退火（`WT2 45.02`, `EN 62.56 / ZH 46.10`, `HellaSwag 34.2%`）→ SFT-HQ 与防漂移 DPO（`r_w=+0.416`, **`100%` JSON 合法与 Schema**）→ W4A16 **`203.12 MiB`（3.00× 压缩，`<1%` PPL 损耗）** 纯 C++ SSE **`787.3 tok/s`** / **`3.51 ms` TTFT**（显存 `1,178 MiB`）。
+> **全生命周期验收汇总（Phase 1 M0–M5 收官 · Phase 2.1 系统/内核升级已入库）：**
+> - **M0–M1（已验收）：** 多架构 C++20/CUDA 构建、二进制契约、按 PID 精确 NVML 守卫、24 核清洗/13-gram 防污染与 32K BPE（`77/77` 单测）。
+> - **M2 + Phase 2.1 内核（已验收）：** 全套 CUDA 算子升级至 **FlashAttention-2 v3 PTX `mma.m16n8k16` + `ldmatrix` + XOR-Swizzle**（前向 **`192.6 TF`** / 反向 **`145.7 TF`**、`0 B spill`、`2–3 blk/SM`）、全量 cuBLASLt 描述符缓存（`292.45 TF`）与 `97/97` 梯度校验 + 三连 Sanitizer `0 errors`。
+> - **Phase 2.1 引擎与蒸馏（已验收）：** 选择性激活重计算（`--ckpt-every-k` / `--auto-ckpt`，`3.73e-9` FP32 梯度等价）+ 零气泡异步 Loss 将 **Flint-320M 推至 `89,660 tok/s`（`171.8 TF`, `3.20×` vs v1）@ `12.28 GiB` 显存**；新增纯 POSIX Socket **`flint distill`**（零 Python/libcurl）与默认 `rep_penalty=1.12`。
+> - **M3–M4（已验收 — Flint-125M 闭环）：** 预训练（`145.8K tok/s`, 显存 `4,008 MiB`）→ `T=2048` 退火（`EN 87.41 / ZH 42.57 PPL`）→ SFT → DPO → W4A16 **`2,057.6 tok/s`** (`B=1`) / BF16 **`9,460.6 tok/s`** (`B=8`) / 纯 C++ SSE **`1,783.6 tok/s`** (`TTFT 4.02 ms`)。
+> - **M5（已验收 — Flint-320M Phase 1 闭环；Phase 2 6.4B+ 满血预训练与 Qwen4 蒸馏推进中）：** Phase 1 32 层预训练（显存 `8,076 MiB`）→ 退火（`WT2 45.02`, `HellaSwag 34.2%`）→ SFT-HQ 与防漂移 DPO（`r_w=+0.416`, **`100%` JSON 合法与 Schema**）→ W4A16 **`203.12 MiB`（3.00×，`<1%` 损耗）** 纯 C++ SSE **`787.3 tok/s`** / **`3.51 ms` TTFT**（`1,178 MiB`）。
 
 ---
 
@@ -134,12 +134,12 @@
 
 | 算子（`Flint-320M` 典型形状，纯净独占） | 朴素 / v1 基线 | FlintLM 优化内核 | 加速比 | 实测带宽 / 算力 |
 | :--- | :---: | :---: | :---: | :--- |
-| **BF16 GEMM (`4096×2688×896`)** | `11.3317 ms` (`1.74 TF`) | 手写 `cp.async` WMMA `0.1006 ms` / cuBLASLt **`0.0676 ms`** | **112.6× / 167.6×** | **`196.11 TF`**（cuBLASLt 67.2%）/ **`291.84 TF`** |
-| **融合残差 + RMSNorm (`8192×896`)** | `0.4749 ms` (`123.7 GB/s`) | Fused Vec8 **`0.0105 ms`** | **45.36×** | **`5,611.5 GB/s`**（命中 L2） |
+| **BF16 GEMM (`4096×2688×896`)** | `11.3317 ms` (`1.74 TF`) | 手写 `cp.async` WMMA `0.1006 ms` / cuBLASLt **`0.0675 ms`** | **112.6× / 168.0×** | **`196.11 TF`**（cuBLASLt 67.1%）/ **`292.45 TF`** |
+| **融合残差 + RMSNorm (`8192×896`)** | `0.4749 ms` (`123.7 GB/s`) | Fused Vec8 **`0.0105 ms`** | **45.41×** | **`5,619.8 GB/s`**（命中 L2） |
 | **融合在线 Cross-Entropy (`N=2048,V=32K`)** | `0.8121 ms` (`+256 MiB`) | 原地在线 **`0.1715 ms`**（`0 MiB` 临时显存） | **4.74×** | **`1,565.6 GB/s`**，原生支持 `ignore_index=-100` |
-| **FlashAttn-2 v2 反向 (`B=4,T=2048,14:2`)** | v1 独占：`3.8625 ms` | v2 4-Warp 寄存器常驻 **`1.3259 ms`**（`0 B` spill） | **2.91× vs v1** | **`56.69 TFLOPS`**（125M 反向 **`65.0 TF, 3.84×`**） |
+| **FlashAttn-2 v3 前/反向 (`320M T=2048`)** | v1：`0.860 / 3.863 ms` | v3 PTX `mma` **`0.171 / 0.579 ms`**（`0 B` spill） | **5.03× / 6.67×** | **`176.0 / 129.9 TF`**（125M **`192.6 / 145.7 TF`**） |
 | **Cold-DRAM 64 层 Decode GEMV (`294 MiB`)** | BF16 `0.2753 ms` | INT8 `0.2089 ms` / W4A16 **`0.1590 ms`** | **1.32× / 1.73×** | BF16 `1,121.6 GB/s` · FlashDecoding 16-split **12.09×** |
-| **融合 AdamW (`16M 参数`)** | — | Fused Vec4 **`0.3155 ms`** | — | **`1,595.2 GB/s`**（~89% GDDR7 峰值带宽） |
+| **融合 AdamW (`16M 参数`)** | — | Fused Vec4 **`0.3155 ms`** | — | **`1,596.8 GB/s`**（~89% GDDR7 峰值带宽） |
 
 ### 3. 双模型预训练、对齐、推理吞吐与同体量对手收官榜单
 
@@ -206,7 +206,7 @@ make CPU_ONLY=1   -j$(nproc)   # 纯 C++20 CPU 构建（数据清洗 / 分词 / 
 | `flint data` | M1：24 核纯 C++20 Parquet/JSONL 清洗、去重、SFT-HQ 与 DPO 均衡器 | ✅ 已验收 |
 | `flint tokenizer` | M1：Byte-Level 32K BPE 训练（`.ftok`）与 `.fbin` 分片打包 | ✅ 已验收 |
 | `make tests && make benchmarks` *（构建）* | M2：编译 `test_data_tok` (77/77)、`test_kernels` (97/97)、`test_engine` 与 `bench_kernels` | ✅ 已验收 |
-| `flint train` / `flint sft` / `flint dpo` | M3/M5：BF16 预训练、`T=2048` 退火、ChatML SFT-HQ 与防漂移 DPO | ✅ 已验收（125M & 320M） |
+| `flint train` / `flint sft` / `flint dpo` / `flint distill` | M3/M5/P2：选择性重算预训练（`89.7K tok/s`）、SFT、DPO 与 POSIX 蒸馏 | ✅ 已验收（125M & 320M） |
 | `flint quantize` / `flint serve` / `flint chat` | M4/M5：BF16/INT8/W4A16 导出、纯 C++20 CUDA Graph SSE 服务与终端对话 | ✅ 已验收（125M & 320M） |
 | `flint eval` / `flint bench` | M4/M5：PPL、HellaSwag、PIQA、ARC-E、C-Eval、JSON 与同 32K 量化对拍 | ✅ 已验收（125M & 320M） |
 

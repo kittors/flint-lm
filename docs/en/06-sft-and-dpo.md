@@ -55,6 +55,13 @@ Instead of looping sample-by-sample, `dpo.cu` packs `2 × micro_batch` sequences
 1. **Frozen Reference Pass (Forward-Only)**: Runs $\pi_{\text{ref}}$ with `dlogits == nullptr` to extract exact `per_token_nll` on response tokens while reusing the **same** static activation scratchpad — so **Policy + Frozen Ref combined consume only `3,520 MiB`** on Flint-125M and **`7,532 MiB`** on Flint-320M (just `+378 MiB` over SFT!).
 2. **Batched Policy Forward + Analytic Scaled Backward**: Computes $w_{\text{dpo}} = \beta \cdot \sigma(-(r_w - r_l))$, assigns per-token gradient multipliers `token_grad_scales[t]` to `+(w_dpo + sft_reg / |y_w|)` on chosen tokens and `-w_dpo` on rejected tokens (`0` on prompt/pad tokens), and runs a **single** `fused_cross_entropy_fwd_bwd` + Transformer backward pass!
 
+### 3.3 Pure C++20 Concurrent Knowledge Distillation & On-Policy DPO (`src/align/distill.cpp`)
+
+To maximize capability within a 320M parameter budget without introducing Python/HTTP library dependencies (`ldd ./build/flint` has **zero Python, libcurl, or OpenSSL links**), FlintLM ships a native POSIX-socket OpenAI-compatible teacher distillation engine (`flint distill`):
+- **Polite Shared-Host Safety**: Enforces `concurrency <= 8` (default `4`), `SO_RCVTIMEO/SO_SNDTIMEO` timeouts, `MSG_NOSIGNAL`/`SIGPIPE` shielding, 16 MiB response cap, HTTP chunked decoding, global exponential backoff on `408/409/429/5xx` or slow responses (`--slow-response-ms`), and zero hardcoded API keys (`--api-key-file` or `FLINT_API_KEY` env var, never logged).
+- **Clean Output Extraction**: Defaults to `"reasoning_effort": "none"` (verified `reasoning_tokens=0` on OpenAI-compatible reasoning servers) paired with deterministic C++ stripping of `<think>...</think>` and stray `</think>` blocks, plus `--resume` by record `id`.
+- **Three Unified Modes (`--mode textbook | sft | dpo_refine`)**: Generates bilingual textbook annealing data (`textbook`), ChatML SFT dialogs (`sft`), and **On-Policy Error-Correction DPO pairs** (`dpo_refine` — taking real student outputs produced by `flint chat --batch-jsonl --rep-penalty 1.12` as `rejected` and having the teacher refine them into exact `chosen` answers).
+
 ---
 
 ## 4. Verified Alignment Results & Anti-Drift Engineering Case Study
@@ -110,6 +117,19 @@ Excerpted verbatim from `runs/flint_320m/samples/{json_extract,dpo}_samples.txt`
     --dataset "$FLINT_DATA_DIR/dpo/clean/dpo_320m_balanced.jsonl" \
     --output-dir "$FLINT_DATA_DIR/runs/flint_320m/dpo" \
     --steps 160 --lr 5e-6 --beta 0.1 --sft-reg 0.25 --micro-batch 2 --grad-accum 8 --seq-len 768
+# 3. Pure C++20 teacher distillation (textbook / sft) and On-Policy Error-Correction DPO:
+./build/flint distill --mode sft \
+    --endpoint http://127.0.0.1:5000/v1/chat/completions --model qwen4 \
+    --api-key-file /path/to/api.key --concurrency 4 --reasoning-effort none --resume \
+    --input distill_sft_prompts.jsonl --output distill_sft_teacher.jsonl
+
+./build/flint chat --model runs/flint_320m/sft/sft_final.flint --tokenizer flint_bpe_32k.ftok \
+    --batch-jsonl eval_prompts.jsonl --out-jsonl student_rollouts.jsonl --rep-penalty 1.12 --resume
+
+./build/flint distill --mode dpo_refine \
+    --endpoint http://127.0.0.1:5000/v1/chat/completions --model qwen4 \
+    --api-key-file /path/to/api.key --concurrency 4 --resume \
+    --input student_rollouts.jsonl --output dpo_onpolicy_pairs.jsonl
 ```
 
 | Symptom | Root Cause | Exact Fix |

@@ -23,7 +23,7 @@ flowchart LR
 ### 核心系统组件
 1. **静态 `MemoryArena`（`src/model/memory_arena.{hpp,cu}`）**：启动前按 256 字节对齐精确汇总权重、FP32 主权重、FP32 梯度、AdamW `m/v`、激活检查点边界、单层重计算暂存区与 cuBLASLt 工作区，统一通过 `NvmlGuard::check_allocation_allowed()` 审核后一次连续申请；超限则在**触碰显存前**优雅拒绝。
 2. **双缓冲 Pinned DataLoader（`src/train/dataloader.{hpp,cu}`）**：通过 `FbinReader` 零拷贝 `mmap` 映射 `.fbin` 语料分片，后台线程预取 Micro-Batch 至锁页内存（`cudaHostAlloc`），并通过 `cudaEvent` 异步衔接 H2D DMA，彻底掩盖磁盘与主机拷贝开销。
-3. **逐层激活重计算 + FP32 无损累加（`src/model/transformer.cu`）**：前向仅保存 `L` 层输入张量（`B=4, T=2048` 下 125M 占 `192 MiB`、320M 占 `448 MiB`），反向逐层重算单层激活并将全部参数梯度无损累加至 FP32 `dweight` 缓冲。
+3. **选择性激活重计算 + 零气泡异步 Loss（`src/model/transformer.cu`）**：支持 `--ckpt-every-k <N>`（`0` = 零重算最快、`1` = 全层重算、`k >= 2` = 每 $k$ 层重算一次）与 `--auto-ckpt`（`choose_best_ckpt_k` 自动试探 `0/8/5/4/3/2/1`），在 14 GiB 静态安全水位内用富余显存换取高达 +56% 端到端提速，且保持**机器精度级 FP32 梯度等价**（`test_engine` 实测 `max |k1 - k0| = 3.73e-09`）。配套 `uint4` 8 路残差加、`fused_residual_rmsnorm_backward` 与 3 槽位异步 `fetch_step_loss()` 彻底消除 Micro-Batch 间主机同步气泡。
 4. **Warmup → Cosine → Linear 退火调度（`src/train/trainer.cu`）**：线性预热后按余弦平滑衰减至中间平台（`max(min_lr, 0.25 * max_lr)`），末段线性退火至 `min_lr`；并提供独立 `--anneal-only` 模式支持高质量语料长上下文扩展退火（如 `T = 1024 → T = 2048` 切换至 `anneal_hq.fbin`）。
 5. **比特级精确断点续训（`.fckpt`）**：完整持久化 `step`、`tokens_seen`、`data_cursor`、`rng_seed` 与连续 FP32 主权重/`m`/`v`，`--resume latest.fckpt` 恢复后的 logits 误差严格为 `0.000000`（`test_engine` 验收）。
 
@@ -69,6 +69,20 @@ flowchart LR
 | **`step 1800`** | **`235.93M`** | **预训练完成（`T=1024`）** | `3.7319` | **`4.1186` / `61.47`** | `3.984` / `53.71` | **`57.3K`** | **`8,076 MiB`** |
 | **`anneal 300`** | **`275.25M`** | **高质量退火（`T=2048`）** | **`3.1728`** | **`4.1361` / `62.56`** | **`3.8308` / `46.10`** | **`45.9K` (`1.64×`)** | **`8,076 MiB`** |
 
+### 2.3 Phase 2.1 系统吞吐突破：FA-2 v3 + 选择性激活重计算（`89.7K tok/s`, 较 v1 提速 `3.20×`）
+
+将 **FlashAttention-2 v3**（`src/kernels/flash_attn.cu`，高达 `192.6 TFLOPS`）与**选择性激活重计算**（仅在反向用 `0.11 ms` 重算 SwiGLU 省下 `1.31 GiB`）、`fused_residual_rmsnorm_backward` 及零气泡异步 Step Loss 叠加后，在严守 `14 GiB` 安全红线内实现跨越式提速：
+
+| Flint-320M 配置（`sm_120a`, FA-2 v3） | 缓存层数 | 稳态实测吞吐 | 有效算力 (`6N`) | 相对 Phase 1 (`57.3K` / `45.9K`) | 进程总 VRAM |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `T=1024, B=16, GA=4, --ckpt-every-k 1` *（全重算）* | `0 / 32` | `72,888 tok/s` | `139.7 TFLOPS` | `+27.2%` | `8,076 MiB` (`7.89G`) |
+| `T=1024, B=16, GA=4, --ckpt-every-k 2` | `16 / 32` | `80,550 tok/s` | `154.3 TFLOPS` | `+40.6%` | `13,676 MiB` (`13.36G`) |
+| `T=1024, B=10, GA=6, --auto-ckpt` (`k=8`) | `28 / 32` | `86,108 tok/s` | `165.0 TFLOPS` | `+50.3%` | `13,510 MiB` (`13.19G`) |
+| **`T=1024, B=8, GA=8, --ckpt-every-k 0` *（零重算）*** | **`32 / 32`** | **`89,660 tok/s`** | **`171.8 TFLOPS`** | **`+56.5%`（`3.20×` vs v1）** | **`12,578 MiB` (`12.28G`)** |
+| **`T=2048, B=4, GA=8, --ckpt-every-k 0` *（退火零重算）*** | **`32 / 32`** | **`80,063 tok/s`** | **`153.4 TFLOPS`** | **`+74.4%`（`2.86×` vs v1）** | **`12,578 MiB` (`12.28G`)** |
+
+*（经 `compute-sanitizer --tool memcheck` 独立复验：`FP32 grad max |k1 - k2| = 3.73e-09`、`max |k1 - k0| = 3.73e-09`；前 3 步 Loss 逐位吻合 `10.5640 → 9.9538 → 9.6734`。按 `89.7K tok/s` 计算，单张共享 GPU 仅需约 19.8 小时即可吃满 Chinchilla 下限 `6.4B` tokens！）*
+
 ---
 
 ## 3. 精确一键复现命令与踩坑排查
@@ -79,7 +93,7 @@ flowchart LR
 # 1. 编译统一原生二进制
 make -j$(nproc) ARCH=sm_120a flint   # 其他显卡直接执行 `make -j$(nproc) flint` 自动探测架构
 
-# 2. 复现 Flint-125M（341M tok，显存 4,008 MiB）或 Flint-320M 主力旗舰（275M tok，显存 8,076 MiB）
+# 2. 复现 Flint-125M（341M tok，显存 4,008 MiB）或 Flint-320M（零重算 89.7K tok/s @ 12.28 GiB 显存）
 export FLINT_DATA_DIR=./data/corpus
 MAX_STEPS=2400 ANNEAL_STEPS=200 MICRO_BATCH=16 GRAD_ACCUM=8 SEQ_LEN=1024 bash scripts/03_train_125m.sh
 
@@ -88,7 +102,7 @@ MAX_STEPS=2400 ANNEAL_STEPS=200 MICRO_BATCH=16 GRAD_ACCUM=8 SEQ_LEN=1024 bash sc
     --train-data "$FLINT_DATA_DIR/tokenized/pretrain_320m_train.fbin" \
     --val-data "$FLINT_DATA_DIR/tokenized/en_val.fbin" \
     --val-data-zh "$FLINT_DATA_DIR/tokenized/zh_val.fbin" \
-    --seq-len 1024 --micro-batch 16 --grad-accum 8 --max-steps 1800 \
+    --seq-len 1024 --micro-batch 8 --grad-accum 16 --auto-ckpt --milestone-interval 12000 --max-steps 1800 \
     --output-dir "$FLINT_DATA_DIR/runs/flint_320m/pretrain" \
     --tsv-log "$FLINT_DATA_DIR/runs/flint_320m/pretrain/train_log.tsv"
 

@@ -55,6 +55,13 @@ $$\mathcal{L}_{\text{DPO}}(\theta) = -\log \sigma(r_w - r_l) + \lambda_{\text{sf
 1. **冻结 Reference 仅前向推理**：在 `dlogits == nullptr` 下运行 $\pi_{\text{ref}}$ 提取回复区间精确 `per_token_nll`，与 Policy **完全复用同一块静态激活暂存区**——因此 **Policy + 冻结 Ref 双模型总显存**在 125M 上仅 **`3,520 MiB`**，在 320M 上仅 **`7,532 MiB`**（仅比 SFT 多 `+378 MiB`！）。
 2. **批量 Policy 前向 + 解析梯度缩放单遍反向**：计算 $w_{\text{dpo}} = \beta \cdot \sigma(-(r_w - r_l))$，将逐 Token 缩放数组 `token_grad_scales[t]` 在正样本回复位设为 `+(w_dpo + sft_reg / |y_w|)`、负样本回复位设为 `-w_dpo`（提示词与填充位为 `0`），一次融合调用 `fused_cross_entropy_fwd_bwd` 与 Transformer 反向即完成更新！
 
+### 3.3 纯 C++20 零 Python 并发知识蒸馏与 On-Policy 纠偏 DPO（`src/align/distill.cpp`）
+
+为了在 320M 精干参数量内榨出极致可用性且不引入任何 Python 或第三方网络库（`ldd ./build/flint` **零 Python / libcurl / OpenSSL 依赖**），FlintLM 内置了纯 POSIX Socket OpenAI 兼容并发蒸馏引擎（`flint distill`）：
+- **共享主机礼貌防护**：并发上限硬钳位 `<= 8`（默认 `4`）、配置 `SO_RCVTIMEO/SO_SNDTIMEO` 超时、`MSG_NOSIGNAL`/`SIGPIPE` 保护、16 MiB 响应上限与 Chunked 解码；遇 `408/409/429/5xx` 或慢响应（`--slow-response-ms`）自动触发全局指数退避；零私钥硬编码（仅读 `--api-key-file` 或 `FLINT_API_KEY` 环境变量且绝不打印进日志）。
+- **零思维链纯净正文抽取**：默认透传 `"reasoning_effort": "none"`（实测兼容推理服务 `reasoning_tokens=0`）并配纯 C++ 双保险剥离 `<think>...</think>` 与孤立 `</think>` 标签，支持按 `id` 断点续传（`--resume`）。
+- **三大统一模式（`--mode textbook | sft | dpo_refine`）**：一站产出双语教科书退火语料（`textbook`）、ChatML 黄金对话（`sft`），以及 **On-Policy 学生自错纠偏 DPO 对**（`dpo_refine` ——先用 `flint chat --batch-jsonl --rep-penalty 1.12` 采集学生模型真实回答作 `rejected`，再请教师模型精准纠偏作 `chosen`）。
+
 ---
 
 ## 4. 真实对齐实测与防漂移工程闭环案例
@@ -110,6 +117,19 @@ $$\mathcal{L}_{\text{DPO}}(\theta) = -\log \sigma(r_w - r_l) + \lambda_{\text{sf
     --dataset "$FLINT_DATA_DIR/dpo/clean/dpo_320m_balanced.jsonl" \
     --output-dir "$FLINT_DATA_DIR/runs/flint_320m/dpo" \
     --steps 160 --lr 5e-6 --beta 0.1 --sft-reg 0.25 --micro-batch 2 --grad-accum 8 --seq-len 768
+# 3. 纯 C++20 教师蒸馏（textbook / sft）与 On-Policy 纠偏 DPO 流水线：
+./build/flint distill --mode sft \
+    --endpoint http://127.0.0.1:5000/v1/chat/completions --model qwen4 \
+    --api-key-file /path/to/api.key --concurrency 4 --reasoning-effort none --resume \
+    --input distill_sft_prompts.jsonl --output distill_sft_teacher.jsonl
+
+./build/flint chat --model runs/flint_320m/sft/sft_final.flint --tokenizer flint_bpe_32k.ftok \
+    --batch-jsonl eval_prompts.jsonl --out-jsonl student_rollouts.jsonl --rep-penalty 1.12 --resume
+
+./build/flint distill --mode dpo_refine \
+    --endpoint http://127.0.0.1:5000/v1/chat/completions --model qwen4 \
+    --api-key-file /path/to/api.key --concurrency 4 --resume \
+    --input student_rollouts.jsonl --output dpo_onpolicy_pairs.jsonl
 ```
 
 | 现象 / 问题 | 根因定位 | 解决方案 |

@@ -38,14 +38,14 @@
 
 | Runtime & Purity | Blackwell Kernel Peak (`sm_120a`, Idle) | Pure C++20 Data & 32K BPE | Safety & Correctness Gate |
 | :--- | :--- | :--- | :--- |
-| **0% Python / PyTorch**<br/>Single `flint` binary (`g++`, `nvcc`, `cublasLt`) | **291.84 TFLOPS** BF16 GEMM (`cuBLASLt`)<br/>**56.7–65.0 TFLOPS** FA-2 v2 Bwd (**2.91–3.84×**) | **4.46B** packed pretrain + anneal tokens<br/>**411.26 MB/s** EN BPE · `18.97s` vocab train | **97 / 97** FP64 & gradcheck PASS<br/>**0 errors** `mem/race/initcheck` · **7.89 GiB** 320M peak |
+| **0% Python / PyTorch**<br/>Single `flint` binary (`g++`, `nvcc`, `cublasLt`) | **292.45 TFLOPS** BF16 GEMM (`cuBLASLt`)<br/>**192.6 / 145.7 TF** FA-2 v3 PTX (**6.3–8.6×**) | **4.46B** packed pretrain + anneal tokens<br/>**411.26 MB/s** EN BPE · `18.97s` vocab train | **97 / 97** FP64 & gradcheck PASS<br/>**0 errors** `mem/race/initcheck` · **89.7K** 320M tok/s |
 
-> **All Milestones Verified (M0 → M5 Complete):**
-> - **M0 (Verified):** Multi-arch C++20/CUDA build, binary contracts (`.fbin`/`.ftok`/`.flint`/`.fckpt`), and per-PID NVML safety guard.
-> - **M1 (Verified):** 24-core pure C++20 cleaner/deduper/13-gram decontaminator (`3.14M → 3.01M` docs) and 32K Byte-Level BPE (`77/77` unit tests incl. SFT-HQ & 1:1 DPO balancer).
-> - **M2 (Verified):** Full forward/backward CUDA kernel suite (`FlashAttention-2 v2` up to `65.0 TFLOPS`, chunked online CE, W4A16/INT8 GEMV, Fused AdamW).
-> - **M3–M4 (Verified — Flint-125M Full Loop):** Pretrain (`145.8K tok/s`, `4,008 MiB` VRAM) → `T=2048` Anneal (`EN 87.41 / ZH 42.57 PPL`) → SFT → DPO → W4A16 **`2,057.6 tok/s`** (`B=1`) / BF16 **`9,460.6 tok/s`** (`B=8`) / pure C++ SSE **`1,783.6 tok/s`** (`TTFT 4.02 ms`).
-> - **M5 (Verified — Flint-320M Flagship Loop):** 32L deep-narrow pretrain (`58.6K tok/s`, `8,076 MiB` VRAM) surpasses 125M final PPL after just `131M` tok → Anneal (`WT2 45.02`, `EN 62.56 / ZH 46.10`, `HellaSwag 34.2%`) → SFT-HQ & anti-drift DPO (`r_w=+0.416`, **`100%` JSON Valid/Schema**) → W4A16 **`203.12 MiB` (3.00×, `<1%` PPL delta)** serving **`787.3 tok/s`** at **`3.51 ms` TTFT** (`1,178 MiB` VRAM).
+> **All Milestones Verified (Phase 1 M0–M5 Complete · Phase 2.1 Systems/Kernels Landed):**
+> - **M0–M1 (Verified):** Multi-arch C++20/CUDA build, binary contracts, per-PID NVML guard, 24-core cleaner/13-gram filter & 32K Byte-Level BPE (`77/77` unit tests).
+> - **M2 + Phase 2.1 Kernels (Verified):** Full forward/backward CUDA suite upgraded to **FlashAttention-2 v3 PTX `mma.m16n8k16` + `ldmatrix` + XOR-Swizzle** (`192.6 TF` Fwd / `145.7 TF` Bwd, `0 B spill`, `2–3 blk/SM`), full cuBLASLt descriptor cache (`292.45 TF`), and `97/97` gradcheck + triple Sanitizer `0 errors`.
+> - **Phase 2.1 Engine & Distill (Verified):** Selective Activation Checkpointing (`--ckpt-every-k` / `--auto-ckpt`, `3.73e-9` FP32 grad equivalence) + zero-bubble async loss drives **Flint-320M to `89,660 tok/s` (`171.8 TF`, `3.20×` vs v1) @ `12.28 GiB` VRAM**; plus native POSIX-socket **`flint distill`** (zero Python/libcurl) & default `rep_penalty=1.12`.
+> - **M3–M4 (Verified — Flint-125M Loop):** Pretrain (`145.8K tok/s`, `4,008 MiB` VRAM) → `T=2048` Anneal (`EN 87.41 / ZH 42.57 PPL`) → SFT → DPO → W4A16 **`2,057.6 tok/s`** (`B=1`) / BF16 **`9,460.6 tok/s`** (`B=8`) / pure C++ SSE **`1,783.6 tok/s`** (`TTFT 4.02 ms`).
+> - **M5 (Verified — Flint-320M Phase 1 Loop; Phase 2 6.4B+ Chinchilla + Qwen4 Distill Active):** Phase 1 32L pretrain (`8,076 MiB` VRAM) → Anneal (`WT2 45.02`, `HellaSwag 34.2%`) → SFT-HQ & anti-drift DPO (`r_w=+0.416`, **`100%` JSON Valid/Schema**) → W4A16 **`203.12 MiB` (3.00×, `<1%` PPL delta)** serving **`787.3 tok/s`** at **`3.51 ms` TTFT** (`1,178 MiB` VRAM).
 
 ---
 
@@ -134,12 +134,12 @@ Before any CUDA allocation executes, `NvmlGuard` (`src/common/nvml_guard.cpp`) v
 
 | Kernel (`Flint-320M` Shape, Exclusive Idle) | Naive / v1 Baseline | FlintLM Optimized | Speedup | Measured Bandwidth / Compute |
 | :--- | :---: | :---: | :---: | :--- |
-| **BF16 GEMM (`4096×2688×896`)** | `11.3317 ms` (`1.74 TF`) | Hand `cp.async` WMMA `0.1006 ms` / cuBLASLt **`0.0676 ms`** | **112.6× / 167.6×** | **`196.11 TF`** (67.2% cuBLASLt) / **`291.84 TF`** |
-| **Fused Res + RMSNorm (`8192×896`)** | `0.4749 ms` (`123.7 GB/s`) | Fused Vec8 **`0.0105 ms`** | **45.36×** | **`5,611.5 GB/s`** (L2-Hot) |
+| **BF16 GEMM (`4096×2688×896`)** | `11.3317 ms` (`1.74 TF`) | Hand `cp.async` WMMA `0.1006 ms` / cuBLASLt **`0.0675 ms`** | **112.6× / 168.0×** | **`196.11 TF`** (67.1% cuBLASLt) / **`292.45 TF`** |
+| **Fused Res + RMSNorm (`8192×896`)** | `0.4749 ms` (`123.7 GB/s`) | Fused Vec8 **`0.0105 ms`** | **45.41×** | **`5,619.8 GB/s`** (L2-Hot) |
 | **Fused Online Cross-Entropy (`N=2048,V=32K`)** | `0.8121 ms` (`+256 MiB`) | Online In-Place **`0.1715 ms`** (`0 MiB` temp) | **4.74×** | **`1,565.6 GB/s`**, `ignore_index=-100` |
-| **FlashAttn-2 v2 Bwd (`B=4,T=2048,14:2`)** | v1 Idle: `3.8625 ms` | v2 4-Warp Reg-Resident **`1.3259 ms`** (`0 B` spill) | **2.91× vs v1** | **`56.69 TFLOPS`** (125M Bwd **`65.0 TF, 3.84×`**) |
+| **FlashAttn-2 v3 Fwd/Bwd (`320M T=2048`)** | v1: `0.860 / 3.863 ms` | v3 PTX `mma` **`0.171 / 0.579 ms`** (`0 B` spill) | **5.03× / 6.67×** | **`176.0 / 129.9 TF`** (125M **`192.6 / 145.7 TF`**) |
 | **Cold-DRAM 64L Decode GEMV (`294 MiB`)** | BF16 `0.2753 ms` | INT8 `0.2089 ms` / W4A16 **`0.1590 ms`** | **1.32× / 1.73×** | BF16 `1,121.6 GB/s` · FlashDecoding 16-split **12.09×** |
-| **Fused AdamW (`16M params`)** | — | Fused Vec4 **`0.3155 ms`** | — | **`1,595.2 GB/s`** (~89% GDDR7 peak) |
+| **Fused AdamW (`16M params`)** | — | Fused Vec4 **`0.3155 ms`** | — | **`1,596.8 GB/s`** (~89% GDDR7 peak) |
 
 ### 3. Training, Alignment, Inference & Peer-Model Leaderboard
 
@@ -206,7 +206,7 @@ make CPU_ONLY=1   -j$(nproc)   # Pure C++20 CPU build (data / tokenizer / config
 | `flint data` | M1: 24-core C++20 Parquet/JSONL cleaner, dedup, SFT-HQ & DPO balancer | ✅ Verified |
 | `flint tokenizer` | M1: Byte-Level 32K BPE training (`.ftok`) & `.fbin` packing | ✅ Verified |
 | `make tests && make benchmarks` *(build)* | M2: Build `test_data_tok` (77/77), `test_kernels` (97/97), `test_engine` & `bench_kernels` | ✅ Verified |
-| `flint train` / `flint sft` / `flint dpo` | M3/M5: BF16 pretraining, `T=2048` annealing, ChatML SFT-HQ & anti-drift DPO | ✅ Verified (125M & 320M) |
+| `flint train` / `flint sft` / `flint dpo` / `flint distill` | M3/M5/P2: Selective-ckpt pretrain (`89.7K tok/s`), SFT, DPO & POSIX-socket distillation | ✅ Verified (125M & 320M) |
 | `flint quantize` / `flint serve` / `flint chat` | M4/M5: BF16/INT8/W4A16 export, pure C++20 CUDA Graph SSE server & CLI | ✅ Verified (125M & 320M) |
 | `flint eval` / `flint bench` | M4/M5: PPL, HellaSwag, PIQA, ARC-E, C-Eval, JSON & same-32K quant audit | ✅ Verified (125M & 320M) |
 
